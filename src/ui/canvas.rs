@@ -49,18 +49,65 @@ pub fn render_canvas(app: &mut VisorApp, ui: &mut egui::Ui) {
 
     // 2. Se nenhuma imagem estiver carregada, exibe o Empty State minimalista
     let Some(image_px) = app.picture.as_ref().map(|picture| picture.size()) else {
+        app.hovered_pixel = None;
         draw_empty(app, &painter, canvas, &palette);
+        if !app.loading
+            && app.error.is_none()
+            && !app.has_open_modal()
+            && canvas.width() >= 280.0
+            && canvas.height() >= 260.0
+        {
+            let tr = app.tr();
+            let action_rect =
+                Rect::from_center_size(canvas.center() + Vec2::new(0.0, 96.0), Vec2::new(340.0, 34.0));
+            ui.scope_builder(egui::UiBuilder::new().max_rect(action_rect), |ui| {
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    let approx_row_w = 240.0;
+                    let pad = ((ui.available_width() - approx_row_w) * 0.5).max(0.0);
+                    ui.add_space(pad);
+                    let open_btn = egui::Button::new(
+                        egui::RichText::new(tr.open_image_btn)
+                            .size(12.5)
+                            .strong()
+                            .color(Color32::WHITE),
+                    )
+                    .fill(palette.accent_default)
+                    .corner_radius(ThemeRounding::RADIUS_SM)
+                    .min_size(Vec2::new(112.0, 30.0));
+                    if ui.add(open_btn).clicked() {
+                        app.want_open = true;
+                    }
+                    ui.add_space(8.0);
+                    let paste_btn = egui::Button::new(
+                        egui::RichText::new(tr.paste_image)
+                            .size(12.5)
+                            .color(palette.text_primary),
+                    )
+                    .fill(palette.surface_card)
+                    .stroke(palette.border_default)
+                    .corner_radius(ThemeRounding::RADIUS_SM)
+                    .min_size(Vec2::new(112.0, 30.0));
+                    if ui.add(paste_btn).clicked() {
+                        app.paste_from_clipboard(ui.ctx());
+                    }
+                });
+            });
+        }
         return;
     };
 
     let ppp = ui.pixels_per_point();
     let (min_scale, max_scale) = scale_limits(ppp);
 
-    // 3. Atalhos de Zoom no teclado (+ e -) ancorados no cursor (desativados durante entrada de texto ou modais)
+    // 3. Atalhos de Zoom no teclado (+ e -, com ou sem Ctrl) ancorados no cursor
     if !ui.ctx().egui_wants_keyboard_input() && !app.has_open_modal() {
-        let zoom_in =
-            ui.input(|input| input.key_pressed(Key::Plus) || input.key_pressed(Key::Equals));
-        let zoom_out = ui.input(|input| input.key_pressed(Key::Minus));
+        let (zoom_in, zoom_out) = ui.input(|input| {
+            let no_alt = !input.modifiers.alt;
+            (
+                no_alt && (input.key_pressed(Key::Plus) || input.key_pressed(Key::Equals)),
+                no_alt && input.key_pressed(Key::Minus),
+            )
+        });
         if zoom_in || zoom_out {
             let factor = if zoom_in { 1.15 } else { 1.0 / 1.15 };
             let anchor = ui
@@ -91,14 +138,24 @@ pub fn render_canvas(app: &mut VisorApp, ui: &mut egui::Ui) {
         app.view.offset += response.drag_delta();
     }
 
-    // 6. Manipulação configurável da roda do mouse (Zoom ou Navegação)
+    // 6. Manipulação da roda do mouse / trackpad (Pan horizontal, Zoom ou Navegação)
     let canvas_active = is_canvas_interaction_active(app, ui, &response);
     if canvas_active {
-        let scroll_y = ui.input(|input| input.smooth_scroll_delta.y);
+        let scroll_delta = ui.input(|input| input.smooth_scroll_delta);
         let ctrl_held = ui.input(|input| input.modifiers.ctrl || input.modifiers.command);
+        let shift_held = ui.input(|input| input.modifiers.shift);
 
-        if ctrl_held || app.settings.mouse_wheel_action == MouseWheelAction::Zoom {
+        // Pan horizontal nativo (trackpad / tilt wheel ou Shift+Wheel quando com zoom)
+        if !ctrl_held
+            && !app.view.fit
+            && (scroll_delta.x.abs() > 0.1 || (shift_held && scroll_delta.y.abs() > 0.1))
+        {
+            let pan_x = scroll_delta.x + if shift_held { scroll_delta.y } else { 0.0 };
+            app.view.offset.x += pan_x;
+            app.wheel_nav_accumulator = 0.0;
+        } else if ctrl_held || app.settings.mouse_wheel_action == MouseWheelAction::Zoom {
             // Zoom progressivo ancorado no cursor (Ctrl força Zoom sempre)
+            let scroll_y = scroll_delta.y;
             if scroll_y.abs() > 0.1 {
                 let anchor = response.hover_pos().unwrap_or_else(|| canvas.center());
                 let factor = (scroll_y * 0.0016).exp();
@@ -108,6 +165,7 @@ pub fn render_canvas(app: &mut VisorApp, ui: &mut egui::Ui) {
         } else if app.settings.mouse_wheel_action == MouseWheelAction::Navigate {
             // Navegação entre imagens com acumulador e limiar anti-disparo acidental
             const WHEEL_NAV_THRESHOLD: f32 = 20.0;
+            let scroll_y = scroll_delta.y;
 
             if scroll_y != 0.0 {
                 // Inversão brusca de direção zera o acumulador imediatamente
@@ -208,6 +266,32 @@ pub fn render_canvas(app: &mut VisorApp, ui: &mut egui::Ui) {
         Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
         Color32::WHITE,
     );
+
+    // 10.1 Inspetor ao vivo do pixel sob o cursor
+    if !app.has_open_modal()
+        && let Some(hover_pos) = response.hover_pos()
+    {
+        if rect.contains(hover_pos)
+            && let Some(picture) = app.picture.as_ref()
+        {
+            let frame = picture.frame();
+            if frame.width > 0 && frame.height > 0 && rect.width() > 0.0 && rect.height() > 0.0 {
+                let u = ((hover_pos.x - rect.left()) / rect.width()).clamp(0.0, 0.999_999);
+                let v = ((hover_pos.y - rect.top()) / rect.height()).clamp(0.0, 0.999_999);
+                let px = ((u * frame.width as f32) as u32).min(frame.width - 1);
+                let py = ((v * frame.height as f32) as u32).min(frame.height - 1);
+                let offset = ((py as usize * frame.width as usize) + px as usize) * 4;
+                app.hovered_pixel = frame
+                    .rgba
+                    .get(offset..offset + 4)
+                    .map(|c| (px, py, [c[0], c[1], c[2], c[3]]));
+            } else {
+                app.hovered_pixel = None;
+            }
+        } else if canvas.contains(hover_pos) {
+            app.hovered_pixel = None;
+        }
+    }
 
     // 11. Ícones de cursor contextuais para navegação
     if response.dragged() {
@@ -711,5 +795,45 @@ mod tests {
             acc = 0.0;
         }
         assert_eq!(acc, 0.0, "inversão deve resetar acumulador");
+    }
+
+    #[test]
+    fn test_canvas_captures_hovered_pixel_coordinates_and_rgba() {
+        let ctx = egui::Context::default();
+        let mut app = VisorApp::new(&ctx, None);
+        app.show_formats = false;
+        app.show_batch = false;
+        app.show_settings = false;
+        app.show_support = false;
+        app.show_color_picker = false;
+        app.updater.show_update_window = false;
+        app.updater.show_whats_new_window = false;
+
+        let decoded = make_test_decoded(true);
+        app.install(&ctx, decoded);
+
+        let raw1 = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(400.0, 400.0))),
+            ..Default::default()
+        };
+        let mut out1 = ctx.run_ui(raw1, |ui| {
+            render_canvas(&mut app, ui);
+        });
+        out1.textures_delta.clear();
+
+        let raw2 = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(400.0, 400.0))),
+            events: vec![egui::Event::PointerMoved(Pos2::new(200.0, 200.0))],
+            ..Default::default()
+        };
+        let mut out2 = ctx.run_ui(raw2, |ui| {
+            render_canvas(&mut app, ui);
+        });
+        out2.textures_delta.clear();
+
+        assert!(
+            app.hovered_pixel.is_some(),
+            "hovering center of image should capture pixel coordinates"
+        );
     }
 }

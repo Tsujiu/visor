@@ -489,6 +489,22 @@ fn render_more_menu(
             ui.close();
         }
 
+        let slideshow_label = if app.slideshow_active {
+            format!("•  {} (F9)", tr.slideshow)
+        } else {
+            format!("   {} (F9)", tr.slideshow)
+        };
+        if ui
+            .add_enabled(
+                app.files.len() >= 2 || app.slideshow_active,
+                egui::Button::new(slideshow_label),
+            )
+            .clicked()
+        {
+            app.toggle_slideshow(ui.ctx());
+            ui.close();
+        }
+
         if ui
             .button(format!("{}… (Ctrl+O)", tr.open_image_btn))
             .clicked()

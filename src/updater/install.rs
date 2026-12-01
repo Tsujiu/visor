@@ -4,23 +4,39 @@ use std::path::Path;
 use std::process::Command;
 
 use crate::system::explorer::reveal_in_explorer;
-use crate::system::paths::local_dir;
 use crate::updater::download::updates_dir;
+
+fn is_installed_exe_path(exe_path: &Path, local_appdata_root: Option<&Path>) -> bool {
+    if let Some(parent) = exe_path.parent()
+        && parent.join("unins000.exe").is_file()
+    {
+        return true;
+    }
+    let Some(root) = local_appdata_root else {
+        return false;
+    };
+    let expected_install_dir = root.join("Programs").join("Visor");
+    if let (Ok(canon_current), Ok(canon_dir)) =
+        (exe_path.canonicalize(), expected_install_dir.canonicalize())
+    {
+        return canon_current.starts_with(canon_dir);
+    }
+    let cur_str = exe_path.as_os_str().to_string_lossy().to_ascii_lowercase();
+    let exp_str = expected_install_dir
+        .as_os_str()
+        .to_string_lossy()
+        .to_ascii_lowercase();
+    cur_str.starts_with(&exp_str)
+}
 
 /// Determina se a instância atual do VISOR está rodando como instalação convencional (Inno Setup)
 /// ou como versão portátil autônoma (executada de pasta avulsa ou pen drive).
-#[allow(dead_code)]
 pub fn is_running_installed_version() -> bool {
-    if let Ok(current) = std::env::current_exe() {
-        let expected_install_dir = local_dir().join("Programs").join("Visor");
-        if let Ok(canon_current) = current.canonicalize()
-            && let Ok(canon_dir) = expected_install_dir.canonicalize() {
-                return canon_current.starts_with(canon_dir);
-            }
-        current.starts_with(&expected_install_dir)
-    } else {
-        false
-    }
+    let Ok(current) = std::env::current_exe() else {
+        return false;
+    };
+    let local_appdata_root = std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from);
+    is_installed_exe_path(&current, local_appdata_root.as_deref())
 }
 
 /// Inicia o instalador oficial baixado (`Visor-Setup-*.exe`) com validações rigorosas de segurança.
@@ -94,5 +110,15 @@ mod tests {
         let cmd_path = PathBuf::from("C:\\Windows\\System32\\cmd.exe");
         let res = launch_official_installer(&cmd_path);
         assert!(res.is_err());
+    }
+
+    #[test]
+    fn test_is_installed_exe_path_matches_inno_setup_and_rejects_portable() {
+        let local_root = PathBuf::from(r"C:\Users\demo\AppData\Local");
+        let installed_exe = PathBuf::from(r"C:\Users\demo\AppData\Local\Programs\Visor\visor.exe");
+        let portable_exe = PathBuf::from(r"D:\PortableApps\Visor\visor.exe");
+
+        assert!(is_installed_exe_path(&installed_exe, Some(&local_root)));
+        assert!(!is_installed_exe_path(&portable_exe, Some(&local_root)));
     }
 }

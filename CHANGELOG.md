@@ -2,6 +2,20 @@
 
 Todas as alterações notáveis neste projeto serão documentadas neste arquivo.
 
+## [1.0.5] - 2026-12-01
+
+### Adicionado
+- **Gerenciamento Real de Cores ICC (`moxcms`)**: perfis RGB embutidos (como Display P3, Adobe RGB, ProPhoto RGB e perfis personalizados) em JPEG, PNG, WebP, TIFF, AVIF e JPEG XL agora são convertidos automaticamente para sRGB mantendo o canal alfa intacto.
+- **Inspetor de Pixel ao Vivo (`Ctrl+Shift+C`)**: exibe em tempo real coordenadas `(x, y)`, swatch visual e código `#RRGGBB` na barra de status com cópia rápida por clique ou menu de contexto.
+- **Modo Apresentação de Slides (`F9`)**: reprodução automática periódica das imagens da pasta (com pausa automática em modais e controles no menu e barra de status).
+- **Atalhos Universais & Estado Vazio Interativo**: novos atalhos `Ctrl+0` (Ajustar), `Ctrl+1` (100%), `Ctrl++` / `Ctrl+-`, pan horizontal fluido com trackpad ou `Shift + Roda do mouse`, botões de ação direta (`Abrir imagem` / `Colar`) na tela inicial e data de modificação do arquivo no Painel de Informações.
+
+### Modificado
+- **Atualizador In-App Flexível**: quando há instalador e pacote portátil na release, a janela de atualização passa a oferecer o botão secundário **Baixar portátil (ZIP)** com verificação SHA-256 oficial e destaque automático caso esteja executando a versão portátil.
+
+### Corrigido
+- Correção na detecção da instalação convencional (`is_running_installed_version`) que verificava `%LOCALAPPDATA%\Visor\Programs\Visor` em vez de `%LOCALAPPDATA%\Programs\Visor` (Inno Setup) e presença de `unins000.exe`.
+
 ## [1.0.4] - 2026-11-30
 
 ### Adicionado

@@ -38,7 +38,7 @@
 </p>
 
 <p align="center">
-  <a href="#-download--installation"><strong>VISOR v1.0.4 herunterladen</strong></a>
+  <a href="#-download--installation"><strong>VISOR v1.0.5 herunterladen</strong></a>
   &nbsp;•&nbsp;
   <a href="#-warum-visor">Funktionen</a>
   &nbsp;•&nbsp;
