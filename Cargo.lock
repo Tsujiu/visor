@@ -3814,7 +3814,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "visor"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "basis-universal",
  "ddsfile",
@@ -3830,6 +3830,7 @@ dependencies = [
  "kamadak-exif",
  "ktx2",
  "libtxd",
+ "moxcms",
  "oxideav-avif",
  "png 0.17.16",
  "psd",

@@ -373,6 +373,66 @@ pub fn render_status(app: &mut VisorApp, ui: &mut egui::Ui) {
                         }
                     }
                 }
+
+            // 3.4 Inspetor de Pixel (Posição + Swatch + #Hex clicável)
+            if is_wide
+                && let Some((px, py, rgba)) = app.hovered_pixel
+            {
+                render_divider(ui, palette.border_subtle);
+                let hex = format!("#{:02X}{:02X}{:02X}", rgba[0], rgba[1], rgba[2]);
+                let label = format!("({px}, {py}) {hex}");
+                let copy_resp = ui
+                    .add(
+                        egui::Button::new(
+                            RichText::new(label)
+                                .size(11.0)
+                                .monospace()
+                                .color(palette.text_secondary),
+                        )
+                        .frame(false)
+                        .corner_radius(ThemeRounding::RADIUS_XS),
+                    )
+                    .on_hover_text(format!(
+                        "{}: {hex} (RGBA {}, {}, {}, {})\nCtrl+Shift+C",
+                        tr.copy_pixel_hex, rgba[0], rgba[1], rgba[2], rgba[3]
+                    ));
+                if copy_resp.clicked() {
+                    app.copy_hovered_pixel_hex(ui.ctx());
+                }
+
+                let (swatch_rect, _) =
+                    ui.allocate_exact_size(Vec2::new(11.0, 11.0), egui::Sense::hover());
+                if ui.is_rect_visible(swatch_rect) {
+                    let painter = ui.painter();
+                    painter.rect_filled(
+                        swatch_rect,
+                        ThemeRounding::RADIUS_XS,
+                        Color32::from_rgba_unmultiplied(rgba[0], rgba[1], rgba[2], rgba[3].max(160)),
+                    );
+                    painter.rect_stroke(
+                        swatch_rect,
+                        ThemeRounding::RADIUS_XS,
+                        palette.border_default,
+                        egui::StrokeKind::Inside,
+                    );
+                }
+            }
+
+            // 3.5 Indicador ativo de Apresentação de Slides (clicável para pausar)
+            if is_medium && app.slideshow_active {
+                render_divider(ui, palette.border_subtle);
+                let slide_btn = egui::Button::new(
+                    RichText::new(format!("▶ {}", tr.slideshow))
+                        .size(11.0)
+                        .strong()
+                        .color(palette.accent_default),
+                )
+                .frame(false)
+                .corner_radius(ThemeRounding::RADIUS_XS);
+                if ui.add(slide_btn).clicked() {
+                    app.toggle_slideshow(ui.ctx());
+                }
+            }
         });
     });
 }

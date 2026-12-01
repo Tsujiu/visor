@@ -3,7 +3,7 @@
 ; ==============================================================================
 
 #define MyAppName "VISOR"
-#define MyAppVersion "1.0.4"
+#define MyAppVersion "1.0.5"
 #define MyAppPublisher "Tsujiu"
 #define MyAppURL "https://github.com/Tsujiu/visor"
 #define MyAppExeName "visor.exe"

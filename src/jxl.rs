@@ -1,4 +1,4 @@
-//! JPEG XL via jxl-oxide. Não há codificador e o ICC não é aplicado.
+//! JPEG XL via jxl-oxide com conversão de perfil ICC RGB para sRGB na exibição.
 
 use std::fs::File;
 use std::path::Path;
@@ -17,14 +17,19 @@ pub fn decode_jxl(path: &Path) -> Result<Master, String> {
         .map_err(|err| format!("JPEG XL grande demais: {err}"))?;
     let (bit_depth, color) = describe_color(decoder.color_type());
     let mut notes = vec!["leitura apenas; este programa não grava JPEG XL".to_owned()];
-    if let Ok(Some(profile)) = decoder.icc_profile() {
-        notes.push(format!(
-            "perfil ICC do JPEG XL ({} bytes); não aplicado",
-            profile.len()
-        ));
-    }
-    let image = image::DynamicImage::from_decoder(decoder)
+    let profile_opt = decoder.icc_profile().ok().flatten();
+    let mut image = image::DynamicImage::from_decoder(decoder)
         .map_err(|err| format!("não decodificou o JPEG XL: {err}"))?;
+    if let Some(profile) = profile_opt.as_deref() {
+        if let Some(icc_note) = crate::meta::apply_icc_to_dynamic_image(&mut image, profile) {
+            notes.push(icc_note);
+        } else {
+            notes.push(format!(
+                "perfil ICC do JPEG XL ({} bytes); não aplicado",
+                profile.len()
+            ));
+        }
+    }
     Ok(Master::Still {
         image,
         bit_depth,

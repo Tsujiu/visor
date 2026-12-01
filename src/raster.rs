@@ -114,11 +114,18 @@ fn decode_still_from_reader<R: BufRead + Seek>(
     let orientation = decoder
         .orientation()
         .unwrap_or(image::metadata::Orientation::NoTransforms);
+    let icc_profile = decoder.icc_profile().ok().flatten();
     let mut image =
         DynamicImage::from_decoder(decoder).map_err(|err| format!("não decodificou: {err}"))?;
     image.apply_orientation(orientation);
     check_dims(image.width(), image.height())?;
-    finish_still(image, bit_depth, color, format)
+    let mut notes = Vec::new();
+    if let Some(icc_bytes) = icc_profile.as_deref()
+        && let Some(icc_note) = crate::meta::apply_icc_to_dynamic_image(&mut image, icc_bytes)
+    {
+        notes.push(icc_note);
+    }
+    finish_still(image, bit_depth, color, format, notes)
 }
 
 fn finish_still(
@@ -126,6 +133,7 @@ fn finish_still(
     bit_depth: u8,
     color: String,
     format: ImageFormat,
+    notes: Vec<String>,
 ) -> Result<Master, String> {
     let kind = match format {
         ImageFormat::Jpeg => Kind::Jpeg,
@@ -145,7 +153,7 @@ fn finish_still(
         bit_depth,
         color,
         mipmaps: 1,
-        notes: Vec::new(),
+        notes,
         id: id_of(kind),
     })
 }
@@ -314,5 +322,11 @@ pub fn read_memory_image(bytes: &[u8], format: ImageFormat) -> Result<DynamicIma
     decoder
         .set_limits(limits_of())
         .map_err(|err| format!("imagem grande demais: {err}"))?;
-    DynamicImage::from_decoder(decoder).map_err(|err| format!("não decodificou: {err}"))
+    let icc_profile = decoder.icc_profile().ok().flatten();
+    let mut image =
+        DynamicImage::from_decoder(decoder).map_err(|err| format!("não decodificou: {err}"))?;
+    if let Some(icc_bytes) = icc_profile.as_deref() {
+        let _ = crate::meta::apply_icc_to_dynamic_image(&mut image, icc_bytes);
+    }
+    Ok(image)
 }

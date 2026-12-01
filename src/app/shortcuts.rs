@@ -21,9 +21,23 @@ pub fn handle_keys(app: &mut VisorApp, ui: &mut egui::Ui) {
     let text_or_modal = ui.ctx().egui_wants_keyboard_input() || app.has_open_modal();
 
     if !text_or_modal {
-        let copy = ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::C));
-        if copy {
-            app.copy_current_image(ui.ctx());
+        let copy_pixel =
+            ui.input_mut(|input| input.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::C));
+        if copy_pixel && app.copy_hovered_pixel_hex(ui.ctx()) {
+            // Copiou cor #RRGGBB do pixel inspecionado
+        } else {
+            let copy = ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::C));
+            if copy {
+                app.copy_current_image(ui.ctx());
+            }
+        }
+
+        if ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::Num0)) {
+            app.view.set_fit();
+        }
+        if ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::Num1)) {
+            let ppp = ui.pixels_per_point();
+            app.view.set_actual(ppp);
         }
 
         let paste = ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::V));
@@ -62,6 +76,7 @@ pub fn handle_keys(app: &mut VisorApp, ui: &mut egui::Ui) {
             pixel_toggle,
             bg_toggle,
             filmstrip_toggle,
+            slideshow_toggle,
         ) = ui.input(|input| {
             let plain = !input.modifiers.command && !input.modifiers.alt && !input.modifiers.shift;
             (
@@ -82,6 +97,7 @@ pub fn handle_keys(app: &mut VisorApp, ui: &mut egui::Ui) {
                 plain && input.key_pressed(Key::P),
                 plain && input.key_pressed(Key::B),
                 plain && input.key_pressed(Key::T),
+                plain && input.key_pressed(Key::F9),
             )
         });
 
@@ -121,6 +137,9 @@ pub fn handle_keys(app: &mut VisorApp, ui: &mut egui::Ui) {
         }
         if filmstrip_toggle {
             app.show_filmstrip = !app.show_filmstrip;
+        }
+        if slideshow_toggle {
+            app.toggle_slideshow(ui.ctx());
         }
         if pixel_toggle {
             app.interpolation = match app.interpolation {
@@ -322,5 +341,95 @@ mod tests {
         });
         out3.textures_delta.clear();
         assert!(!app.show_formats && !app.show_batch && !app.show_settings);
+    }
+
+    #[test]
+    fn test_v105_zoom_pixel_copy_and_slideshow_hotkeys() {
+        let ctx = egui::Context::default();
+        let mut app = VisorApp::new(&ctx, None);
+        app.show_formats = false;
+        app.show_batch = false;
+        app.show_settings = false;
+        app.show_support = false;
+        app.show_color_picker = false;
+        app.updater.show_update_window = false;
+        app.updater.show_whats_new_window = false;
+
+        app.files = vec![
+            std::path::PathBuf::from("a.png"),
+            std::path::PathBuf::from("b.png"),
+        ];
+        app.view.set_fit();
+        app.hovered_pixel = Some((1, 2, [0x12, 0xAB, 0x34, 0xFF]));
+
+        // Ctrl+1 -> 100% (actual), then Ctrl+0 -> Fit
+        let ctrl_one = egui::RawInput {
+            events: vec![egui::Event::Key {
+                key: Key::Num1,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::COMMAND,
+            }],
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(ctrl_one, |ui| handle_keys(&mut app, ui));
+        out.textures_delta.clear();
+        assert!(!app.view.fit);
+
+        let ctrl_zero = egui::RawInput {
+            events: vec![egui::Event::Key {
+                key: Key::Num0,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::COMMAND,
+            }],
+            ..Default::default()
+        };
+        let mut out2 = ctx.run_ui(ctrl_zero, |ui| handle_keys(&mut app, ui));
+        out2.textures_delta.clear();
+        assert!(app.view.fit);
+
+        // Ctrl+Shift+C copies hovered pixel hex and notifies user
+        let ctrl_shift_c = egui::RawInput {
+            events: vec![egui::Event::Key {
+                key: Key::C,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::COMMAND | Modifiers::SHIFT,
+            }],
+            ..Default::default()
+        };
+        let mut out3 = ctx.run_ui(ctrl_shift_c, |ui| handle_keys(&mut app, ui));
+        out3.textures_delta.clear();
+        assert!(
+            app.notice
+                .as_deref()
+                .is_some_and(|msg| msg.contains("#12AB34")),
+            "notice should include hex color: {:?}",
+            app.notice
+        );
+
+        // F9 toggles slideshow mode
+        assert!(!app.slideshow_active);
+        let f9 = egui::RawInput {
+            events: vec![egui::Event::Key {
+                key: Key::F9,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            }],
+            ..Default::default()
+        };
+        let mut out4 = ctx.run_ui(f9.clone(), |ui| handle_keys(&mut app, ui));
+        out4.textures_delta.clear();
+        assert!(app.slideshow_active);
+
+        let mut out5 = ctx.run_ui(f9, |ui| handle_keys(&mut app, ui));
+        out5.textures_delta.clear();
+        assert!(!app.slideshow_active);
     }
 }

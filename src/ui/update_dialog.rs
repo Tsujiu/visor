@@ -297,37 +297,80 @@ fn render_available_release_content(
     // -------------------------------------------------------------
     // 3. AÇÕES DE DOWNLOAD, SEGURANÇA E CONTROLE
     // -------------------------------------------------------------
-    // Sempre prioriza o instalador oficial da release
+    // Prioriza o instalador oficial, mantendo também o download portátil (ZIP) acessível
     let installer_opt = release.find_installer_asset().cloned();
     let portable_opt = release.find_portable_asset().cloned();
     let manifest_opt = release.find_manifest_asset().cloned();
+    let prefer_portable =
+        !crate::updater::install::is_running_installed_version() && portable_opt.is_some();
 
-    let target_package = installer_opt.or_else(|| portable_opt.clone());
-
-    ui.horizontal(|ui| {
-        if let Some(pkg) = target_package {
+    ui.horizontal_wrapped(|ui| {
+        if let Some(pkg) = installer_opt.as_ref().or(portable_opt.as_ref()) {
             let size_mb = (pkg.size as f64 / (1024.0 * 1024.0)).max(0.1);
-            let btn_label = format!("{} ({:.1} MB)", tr.update_dialog_download_btn, size_mb);
+            let btn_label = if installer_opt.is_some() {
+                format!("{} ({:.1} MB)", tr.update_dialog_download_btn, size_mb)
+            } else {
+                format!("{} ({:.1} MB)", tr.update_dialog_portable_btn, size_mb)
+            };
 
-            let download_btn = egui::Button::new(
+            let mut download_btn = egui::Button::new(
                 RichText::new(btn_label)
                     .size(13.0)
                     .strong()
-                    .color(egui::Color32::WHITE),
+                    .color(if prefer_portable {
+                        palette.text_primary
+                    } else {
+                        egui::Color32::WHITE
+                    }),
             )
-            .fill(palette.accent_default)
             .corner_radius(ThemeRounding::RADIUS_SM)
-            .min_size(Vec2::new(160.0, 32.0));
+            .min_size(Vec2::new(150.0, 32.0));
+            if !prefer_portable {
+                download_btn = download_btn.fill(palette.accent_default);
+            }
 
             if ui
                 .add(download_btn)
                 .on_hover_text(tr.update_dialog_download_tooltip)
                 .clicked()
             {
-                app.start_package_download(release.tag_name.clone(), pkg, manifest_opt);
+                app.start_package_download(
+                    release.tag_name.clone(),
+                    pkg.clone(),
+                    manifest_opt.clone(),
+                );
             }
         } else {
             ui.label(RichText::new(tr.update_dialog_pkg_not_found).color(palette.status_warning));
+        }
+
+        if installer_opt.is_some()
+            && let Some(portable_pkg) = portable_opt.as_ref()
+        {
+            let size_mb = (portable_pkg.size as f64 / (1024.0 * 1024.0)).max(0.1);
+            let port_label = format!("{} ({:.1} MB)", tr.update_dialog_portable_btn, size_mb);
+            let mut port_btn = egui::Button::new(
+                RichText::new(port_label)
+                    .size(12.5)
+                    .strong()
+                    .color(if prefer_portable {
+                        egui::Color32::WHITE
+                    } else {
+                        palette.text_primary
+                    }),
+            )
+            .corner_radius(ThemeRounding::RADIUS_SM)
+            .min_size(Vec2::new(135.0, 32.0));
+            if prefer_portable {
+                port_btn = port_btn.fill(palette.accent_default);
+            }
+            if ui.add(port_btn).clicked() {
+                app.start_package_download(
+                    release.tag_name.clone(),
+                    portable_pkg.clone(),
+                    manifest_opt.clone(),
+                );
+            }
         }
 
         if ui

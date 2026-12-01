@@ -1,6 +1,6 @@
 [package]
 name = "visor"
-version = "1.0.4"
+version = "1.0.5"
 edition = "2024"
 rust-version = "1.95"
 description = "Visualizador de imagens para Windows"
@@ -63,6 +63,7 @@ dxf = "0.6"
 libtxd = "0.1.0"
 basis-universal = "0.3.1"
 flate2 = "1"
+moxcms = "0.8"
 
 [dev-dependencies]
 png = "0.17"

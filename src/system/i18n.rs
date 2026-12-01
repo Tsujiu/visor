@@ -440,6 +440,15 @@ pub struct I18nStrings {
     pub flip_vertical: &'static str,
     pub reload_image: &'static str,
     pub clipboard_empty_notice: &'static str,
+
+    // v1.0.5 Improvements
+    pub update_dialog_portable_btn: &'static str,
+    pub slideshow: &'static str,
+    pub slideshow_started_notice: &'static str,
+    pub slideshow_stopped_notice: &'static str,
+    pub copy_pixel_hex: &'static str,
+    pub pixel_copied_notice: &'static str,
+    pub info_modified: &'static str,
 }
 
 // -----------------------------------------------------------------------------
@@ -744,6 +753,13 @@ pub static STRINGS_PT_BR: I18nStrings = I18nStrings {
     flip_vertical: "Espelhar vertical",
     reload_image: "Recarregar do disco",
     clipboard_empty_notice: "Nenhuma imagem encontrada na área de transferência.",
+    update_dialog_portable_btn: "Baixar portátil (ZIP)",
+    slideshow: "Apresentação de slides",
+    slideshow_started_notice: "Apresentação iniciada (F9 para pausar).",
+    slideshow_stopped_notice: "Apresentação pausada.",
+    copy_pixel_hex: "Copiar cor do pixel",
+    pixel_copied_notice: "Cor copiada",
+    info_modified: "Modificado em",
 };
 
 // -----------------------------------------------------------------------------
@@ -1048,6 +1064,13 @@ pub static STRINGS_EN_US: I18nStrings = I18nStrings {
     flip_vertical: "Flip vertical",
     reload_image: "Reload from disk",
     clipboard_empty_notice: "No image found in clipboard.",
+    update_dialog_portable_btn: "Download Portable (ZIP)",
+    slideshow: "Slideshow",
+    slideshow_started_notice: "Slideshow started (press F9 to pause).",
+    slideshow_stopped_notice: "Slideshow paused.",
+    copy_pixel_hex: "Copy pixel color",
+    pixel_copied_notice: "Color copied",
+    info_modified: "Modified",
 };
 
 // -----------------------------------------------------------------------------
@@ -1352,6 +1375,13 @@ pub static STRINGS_ES_ES: I18nStrings = I18nStrings {
     flip_vertical: "Voltear verticalmente",
     reload_image: "Recargar desde el disco",
     clipboard_empty_notice: "No se encontró ninguna imagen en el portapapeles.",
+    update_dialog_portable_btn: "Descargar portátil (ZIP)",
+    slideshow: "Presentación",
+    slideshow_started_notice: "Presentación iniciada (pulsa F9 para pausar).",
+    slideshow_stopped_notice: "Presentación pausada.",
+    copy_pixel_hex: "Copiar color del píxel",
+    pixel_copied_notice: "Color copiado",
+    info_modified: "Modificado",
 };
 
 // -----------------------------------------------------------------------------
@@ -1656,6 +1686,13 @@ pub static STRINGS_ZH_CN: I18nStrings = I18nStrings {
     flip_vertical: "垂直翻转",
     reload_image: "从磁盘重新加载",
     clipboard_empty_notice: "剪贴板中未找到图像。",
+    update_dialog_portable_btn: "下载便携版 (ZIP)",
+    slideshow: "幻灯片放映",
+    slideshow_started_notice: "幻灯片放映已开始 (按 F9 暂停)。",
+    slideshow_stopped_notice: "幻灯片放映已暂停。",
+    copy_pixel_hex: "复制像素颜色",
+    pixel_copied_notice: "颜色已复制",
+    info_modified: "修改时间",
 };
 
 // -----------------------------------------------------------------------------
@@ -1960,6 +1997,13 @@ pub static STRINGS_JA_JP: I18nStrings = I18nStrings {
     flip_vertical: "上下反転",
     reload_image: "ディスクから再読み込み",
     clipboard_empty_notice: "クリップボードに画像が見つかりません。",
+    update_dialog_portable_btn: "ポータブル版 (ZIP)",
+    slideshow: "スライドショー",
+    slideshow_started_notice: "スライドショーを開始しました (F9 で一時停止)。",
+    slideshow_stopped_notice: "スライドショーを一時停止しました。",
+    copy_pixel_hex: "ピクセル色をコピー",
+    pixel_copied_notice: "色をコピーしました",
+    info_modified: "更新日時",
 };
 
 // -----------------------------------------------------------------------------
@@ -2264,6 +2308,13 @@ pub static STRINGS_DE_DE: I18nStrings = I18nStrings {
     flip_vertical: "Vertikal spiegeln",
     reload_image: "Neu laden",
     clipboard_empty_notice: "Kein Bild in der Zwischenablage gefunden.",
+    update_dialog_portable_btn: "Portabel laden (ZIP)",
+    slideshow: "Diashow",
+    slideshow_started_notice: "Diashow gestartet (F9 zum Pausieren).",
+    slideshow_stopped_notice: "Diashow pausiert.",
+    copy_pixel_hex: "Pixelfarbe kopieren",
+    pixel_copied_notice: "Farbe kopiert",
+    info_modified: "Geändert",
 };
 
 // -----------------------------------------------------------------------------
@@ -2568,6 +2619,13 @@ pub static STRINGS_FR_FR: I18nStrings = I18nStrings {
     flip_vertical: "Retourner verticalement",
     reload_image: "Recharger depuis le disque",
     clipboard_empty_notice: "Aucune image trouvée dans le presse-papiers.",
+    update_dialog_portable_btn: "Version portable (ZIP)",
+    slideshow: "Diaporama",
+    slideshow_started_notice: "Diaporama démarré (F9 pour mettre en pause).",
+    slideshow_stopped_notice: "Diaporama en pause.",
+    copy_pixel_hex: "Copier la couleur du pixel",
+    pixel_copied_notice: "Couleur copiée",
+    info_modified: "Modifié le",
 };
 
 // -----------------------------------------------------------------------------
@@ -2872,6 +2930,13 @@ pub static STRINGS_IT_IT: I18nStrings = I18nStrings {
     flip_vertical: "Capovolgi verticalmente",
     reload_image: "Ricarica dal disco",
     clipboard_empty_notice: "Nessuna immagine trovata negli appunti.",
+    update_dialog_portable_btn: "Scarica portatile (ZIP)",
+    slideshow: "Presentazione",
+    slideshow_started_notice: "Presentazione avviata (F9 per mettere in pausa).",
+    slideshow_stopped_notice: "Presentazione in pausa.",
+    copy_pixel_hex: "Copia colore pixel",
+    pixel_copied_notice: "Colore copiato",
+    info_modified: "Modificato il",
 };
 
 // -----------------------------------------------------------------------------
@@ -3176,6 +3241,13 @@ pub static STRINGS_RU_RU: I18nStrings = I18nStrings {
     flip_vertical: "Отразить по вертикали",
     reload_image: "Обновить с диска",
     clipboard_empty_notice: "В буфере обмена не найдено изображение.",
+    update_dialog_portable_btn: "Портативная версия (ZIP)",
+    slideshow: "Слайд-шоу",
+    slideshow_started_notice: "Слайд-шоу запущено (F9 для паузы).",
+    slideshow_stopped_notice: "Слайд-шоу приостановлено.",
+    copy_pixel_hex: "Копировать цвет пикселя",
+    pixel_copied_notice: "Цвет скопирован",
+    info_modified: "Изменён",
 };
 
 /// Trait de extensão para fornecer rótulos localizados para `visor::Category`.

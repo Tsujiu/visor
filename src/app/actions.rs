@@ -101,6 +101,10 @@ impl VisorApp {
             show_support: false,
             show_color_picker: false,
             color_picker_hex_input: String::new(),
+            hovered_pixel: None,
+            slideshow_active: false,
+            slideshow_next_at: None,
+            slideshow_interval_secs: 4.0,
             show_association_banner,
             associations: crate::system::assoc::OverallAssociationState::default(),
             assoc_rx: None,
@@ -245,6 +249,10 @@ impl VisorApp {
 
         let next = ((self.index as isize + delta).rem_euclid(len)) as usize;
         self.index = next;
+        self.hovered_pixel = None;
+        if self.slideshow_active {
+            self.slideshow_next_at = None;
+        }
         self.filmstrip_scroll_target = Some(next);
         if let Some(path) = self.files.get(next).cloned() {
             self.request(path);
@@ -256,8 +264,65 @@ impl VisorApp {
             return;
         }
         self.index = index;
+        self.hovered_pixel = None;
+        if self.slideshow_active {
+            self.slideshow_next_at = None;
+        }
         self.filmstrip_scroll_target = Some(index);
         self.request(self.files[index].clone());
+    }
+
+    /// Copia o código hexadecimal (#RRGGBB) do pixel sob o cursor, caso exista.
+    pub fn copy_hovered_pixel_hex(&mut self, ctx: &Context) -> bool {
+        let Some((x, y, rgba)) = self.hovered_pixel else {
+            return false;
+        };
+        let hex = format!("#{:02X}{:02X}{:02X}", rgba[0], rgba[1], rgba[2]);
+        ctx.copy_text(hex.clone());
+        self.notice = Some(format!(
+            "{}: {hex} ({x}, {y})",
+            self.tr().pixel_copied_notice
+        ));
+        true
+    }
+
+    /// Alterna o modo Apresentação de Slides automática (F9).
+    pub fn toggle_slideshow(&mut self, ctx: &Context) {
+        if !self.slideshow_active && self.files.len() < 2 {
+            return;
+        }
+        self.slideshow_active = !self.slideshow_active;
+        if self.slideshow_active {
+            let now = ctx.input(|i| i.time);
+            self.slideshow_next_at = Some(now + self.slideshow_interval_secs);
+            self.notice = Some(self.tr().slideshow_started_notice.to_owned());
+        } else {
+            self.slideshow_next_at = None;
+            self.notice = Some(self.tr().slideshow_stopped_notice.to_owned());
+        }
+    }
+
+    /// Avança para a próxima imagem automaticamente quando o slideshow está ativo.
+    pub fn advance_slideshow(&mut self, ctx: &Context) {
+        if !self.slideshow_active || self.has_open_modal() || self.files.len() < 2 {
+            return;
+        }
+        if self.loading || self.job.is_some() {
+            ctx.request_repaint_after(Duration::from_millis(120));
+            return;
+        }
+        let now = ctx.input(|i| i.time);
+        let next_at = *self
+            .slideshow_next_at
+            .get_or_insert(now + self.slideshow_interval_secs);
+        if now >= next_at {
+            self.step(1);
+            self.slideshow_next_at = Some(now + self.slideshow_interval_secs);
+            ctx.request_repaint_after(Duration::from_secs_f64(self.slideshow_interval_secs));
+        } else {
+            let remaining = (next_at - now).clamp(0.05, self.slideshow_interval_secs);
+            ctx.request_repaint_after(Duration::from_secs_f64(remaining));
+        }
     }
 
     pub fn pump(&mut self, ctx: &Context) {
@@ -582,6 +647,7 @@ impl VisorApp {
             }
             crate::system::config::DefaultZoomMode::Fit => View::fit(),
         };
+        self.hovered_pixel = None;
         self.error = None;
         self.prefetch_adjacent();
     }
@@ -682,6 +748,7 @@ impl VisorApp {
             frame.height = height;
         }
         self.view.offset = Vec2::ZERO;
+        self.hovered_pixel = None;
         self.upload_frame(ctx);
     }
 
@@ -693,6 +760,7 @@ impl VisorApp {
         for frame in &mut decoded.frames {
             frame.rgba = flip_pixels(&frame.rgba, frame.width, frame.height, horizontal);
         }
+        self.hovered_pixel = None;
         self.upload_frame(ctx);
     }
 

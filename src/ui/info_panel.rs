@@ -153,12 +153,18 @@ pub fn render_info_panel(app: &mut VisorApp, ui: &mut egui::Ui) {
                 let ratio = calculate_aspect_ratio(info.original_w, info.original_h);
                 render_kv_row(ui, &palette, tr.info_aspect_ratio, &ratio);
 
-                // Tamanho em disco
+                // Tamanho em disco e data de modificação
                 if let Some(path) = &file_path
-                    && let Ok(meta) = fs::metadata(path) {
-                        let size_formatted = format_file_size(meta.len());
-                        render_kv_row(ui, &palette, tr.file_size, &size_formatted);
+                    && let Ok(meta) = fs::metadata(path)
+                {
+                    let size_formatted = format_file_size(meta.len());
+                    render_kv_row(ui, &palette, tr.file_size, &size_formatted);
+                    if let Ok(modified) = meta.modified()
+                        && let Some(ts) = format_system_time_utc(modified)
+                    {
+                        render_kv_row(ui, &palette, tr.info_modified, &ts);
                     }
+                }
             });
 
             // =================================================================
@@ -406,6 +412,29 @@ pub fn extract_photographic_info<'a>(exif: &'a [(String, String)]) -> Photograph
     photo
 }
 
+/// Formata um `SystemTime` em timestamp UTC legível (`YYYY-MM-DD HH:MM UTC`) sem dependências externas.
+pub fn format_system_time_utc(time: std::time::SystemTime) -> Option<String> {
+    let secs = time.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+    let days = (secs / 86_400) as i64;
+    let sod = secs % 86_400;
+    let hour = sod / 3_600;
+    let minute = (sod % 3_600) / 60;
+
+    // Conversão civil a partir de dias Unix (algoritmo de Howard Hinnant)
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = (yoe as i64) + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = if month <= 2 { y + 1 } else { y };
+
+    Some(format!("{year:04}-{month:02}-{day:02} {hour:02}:{minute:02} UTC"))
+}
+
 /// Gera um sumário em texto limpo com todos os metadados para cópia.
 pub fn generate_info_summary(app: &VisorApp) -> String {
     let Some(picture) = &app.picture else {
@@ -639,5 +668,20 @@ mod tests {
         assert!(summary.contains("16:9"));
         assert!(summary.contains("Câmera: Nikon Z8"));
         assert!(summary.contains("Perfil ICC: sRGB"));
+    }
+
+    #[test]
+    fn test_format_system_time_utc_formats_epoch_and_known_date() {
+        let epoch = std::time::UNIX_EPOCH;
+        assert_eq!(
+            format_system_time_utc(epoch).as_deref(),
+            Some("1970-01-01 00:00 UTC")
+        );
+        // 2026-11-30 15:45:00 UTC
+        let ts = epoch + std::time::Duration::from_secs(1_796_053_500);
+        assert_eq!(
+            format_system_time_utc(ts).as_deref(),
+            Some("2026-11-30 15:45 UTC")
+        );
     }
 }

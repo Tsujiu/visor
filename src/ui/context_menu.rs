@@ -214,6 +214,17 @@ pub fn render_context_menu(app: &mut VisorApp, ui: &mut egui::Ui, target_path: O
         ui.close();
     }
 
+    if let Some((_, _, rgba)) = app.hovered_pixel {
+        let hex_label = format!(
+            "{} (#{:02X}{:02X}{:02X})",
+            tr.copy_pixel_hex, rgba[0], rgba[1], rgba[2]
+        );
+        if render_menu_item(ui, &hex_label, Some("Ctrl+Shift+C"), true, false).clicked() {
+            app.copy_hovered_pixel_hex(ui.ctx());
+            ui.close();
+        }
+    }
+
     if render_menu_item(ui, tr.reload_image, Some("F5"), has_target_file, false).clicked() {
         app.reload_current();
         ui.close();
@@ -296,6 +307,12 @@ pub fn render_context_menu(app: &mut VisorApp, ui: &mut egui::Ui, target_path: O
     let info_label = if app.show_info { tr.hide_info } else { tr.info };
     if render_menu_item(ui, info_label, Some("I"), has_picture, false).clicked() {
         app.show_info = !app.show_info;
+        ui.close();
+    }
+
+    let can_slide = app.files.len() >= 2 || app.slideshow_active;
+    if render_menu_item(ui, tr.slideshow, Some("F9"), can_slide, false).clicked() {
+        app.toggle_slideshow(ui.ctx());
         ui.close();
     }
 

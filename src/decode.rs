@@ -63,7 +63,11 @@ fn load_master(path: &Path) -> Result<(Master, Vec<(String, String)>), String> {
             "JPEG CMYK detectado no marcador SOF; os pixels exibidos estão em RGB".to_owned(),
         );
     }
-    if let Some(icc) = meta::read_icc_file(path) {
+    if !notes_mut(&mut master)
+        .iter()
+        .any(|note| note.contains("ICC"))
+        && let Some(icc) = meta::read_icc_file(path)
+    {
         notes_mut(&mut master).push(icc);
     }
     Ok((master, meta::read_exif(path)))

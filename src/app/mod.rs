@@ -22,6 +22,7 @@ impl eframe::App for VisorApp {
         self.take_drops(ui.ctx());
         shortcuts::handle_keys(self, ui);
         self.advance_animation(ui.ctx());
+        self.advance_slideshow(ui.ctx());
 
         // Detecta quando o aplicativo retorna ao primeiro plano após abrir as Configurações do Windows
         let is_focused = ui.ctx().input(|i| i.viewport().focused.unwrap_or(true));
