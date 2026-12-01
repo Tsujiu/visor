@@ -92,7 +92,7 @@ INVALID_HASH  SomeFile.exe
             parsed.get("visor-portable-v0.3.2-x64.zip").unwrap(),
             "0d1895a399cbcc6e91bd34bb80b0a987d17b990dafbec8ac907a17793640bb93"
         );
-        assert!(parsed.get("somefile.exe").is_none());
+        assert!(!parsed.contains_key("somefile.exe"));
     }
 
     #[test]

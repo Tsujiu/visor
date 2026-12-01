@@ -159,6 +159,9 @@ where
         return Err("Download cancelado pelo usuário.".to_string());
     }
 
+    const DOWNLOAD_USER_AGENT: &str =
+        concat!("VISOR-Desktop-Updater/", env!("CARGO_PKG_VERSION"));
+
     // 1. Download do manifesto SHA256SUMS.txt
     let expected_hash = if let Some(manifest) = manifest_asset {
         if !manifest.is_trusted_url() || !manifest.is_safe_filename() {
@@ -166,6 +169,7 @@ where
         }
 
         let manifest_resp = ureq::get(&manifest.browser_download_url)
+            .set("User-Agent", DOWNLOAD_USER_AGENT)
             .timeout(Duration::from_secs(15))
             .call()
             .map_err(|e| format!("Falha ao baixar manifesto de integridade: {e}"))?;
@@ -188,6 +192,7 @@ where
 
     // 2. Download do pacote principal
     let agent = ureq::AgentBuilder::new()
+        .user_agent(DOWNLOAD_USER_AGENT)
         .timeout(Duration::from_secs(30))
         .build();
 
@@ -281,6 +286,7 @@ where
     progress.status = DownloadStatus::Verifying;
     progress.percentage = 1.0;
     progress.downloaded_bytes = downloaded;
+    progress.eta_seconds = Some(0);
     progress_callback(progress.clone());
 
     if let Some(hash) = expected_hash {
@@ -322,8 +328,10 @@ mod tests {
 
     #[test]
     fn test_download_progress_formatting() {
-        let mut p = DownloadProgress::default();
-        p.speed_bytes_per_sec = 2.5 * 1024.0 * 1024.0;
+        let mut p = DownloadProgress {
+            speed_bytes_per_sec: 2.5 * 1024.0 * 1024.0,
+            ..Default::default()
+        };
         assert_eq!(p.format_speed(), "2.5 MB/s");
 
         p.speed_bytes_per_sec = 450.0 * 1024.0;

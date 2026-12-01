@@ -33,6 +33,8 @@ pub enum UpdateEvent {
     DownloadProgress(DownloadProgress),
     /// Download concluído e validado criptograficamente com sucesso.
     DownloadCompleted(PathBuf),
+    /// Download cancelado manualmente pelo usuário.
+    DownloadCancelled,
     /// Falha durante o download ou rejeição de integridade.
     DownloadFailed(String),
 }
@@ -41,13 +43,17 @@ pub enum UpdateEvent {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CheckOutcome {
     /// O aplicativo já está na versão mais recente disponível no canal estável.
-    UpToDate { checked_at: String },
+    UpToDate {
+        checked_at: String,
+        etag: Option<String>,
+    },
     /// Nenhuma alteração no servidor (HTTP 304 Not Modified).
     NotModified { checked_at: String },
     /// Uma nova versão estável e oficial está disponível para instalação.
     UpdateAvailable {
         release: GitHubRelease,
         checked_at: String,
+        etag: Option<String>,
     },
 }
 
@@ -154,16 +160,21 @@ pub fn trigger_background_update_check(
             Ok(GitHubCheckResult::NotModified) => Ok(CheckOutcome::NotModified {
                 checked_at: current_iso8601_timestamp(),
             }),
-            Ok(GitHubCheckResult::NewRelease { release, etag: _ }) => {
+            Ok(GitHubCheckResult::NewRelease {
+                release,
+                etag: new_etag,
+            }) => {
                 let timestamp = current_iso8601_timestamp();
                 if release.is_update_available() {
                     Ok(CheckOutcome::UpdateAvailable {
                         release,
                         checked_at: timestamp,
+                        etag: new_etag,
                     })
                 } else {
                     Ok(CheckOutcome::UpToDate {
                         checked_at: timestamp,
+                        etag: new_etag,
                     })
                 }
             }
@@ -186,6 +197,7 @@ pub fn trigger_background_download(
     let tx_clone = tx.clone();
     pool.spawn(move || {
         let callback_tx = tx_clone.clone();
+        let cancel_check = cancel_flag.clone();
         let download_result = download::execute_package_download(
             &version,
             &package_asset,
@@ -201,7 +213,11 @@ pub fn trigger_background_download(
                 let _ = tx_clone.send(UpdateEvent::DownloadCompleted(path));
             }
             Err(err) => {
-                let _ = tx_clone.send(UpdateEvent::DownloadFailed(err));
+                if cancel_check.load(Ordering::Relaxed) {
+                    let _ = tx_clone.send(UpdateEvent::DownloadCancelled);
+                } else {
+                    let _ = tx_clone.send(UpdateEvent::DownloadFailed(err));
+                }
             }
         }
     });
@@ -387,12 +403,13 @@ mod tests {
             }],
         };
 
-        // 1. Processa UpdateAvailable e valida persistÃªncia em AppSettings
+        // 1. Processa UpdateAvailable e valida persistência (inclusive ETag) em AppSettings
         app.handle_update_event(
             &ctx,
             UpdateEvent::CheckFinished(Ok(CheckOutcome::UpdateAvailable {
                 release: test_release.clone(),
                 checked_at: "2026-11-09T12:00:00Z".to_string(),
+                etag: Some("W/\"etag-v99\"".to_string()),
             })),
         );
 
@@ -403,9 +420,13 @@ mod tests {
             app.settings.updates.last_known_release_tag.as_deref(),
             Some("v99.0.0")
         );
+        assert_eq!(
+            app.settings.updates.last_etag.as_deref(),
+            Some("W/\"etag-v99\"")
+        );
         assert!(app.settings.updates.last_known_release_json.is_some());
 
-        // 2. Simula encerramento do app e reinÃ­cio simulando 304 Not Modified
+        // 2. Simula encerramento do app e reinício simulando 304 Not Modified
         app.updater.available_release = None;
         app.updater.show_update_window = false;
 
@@ -416,16 +437,21 @@ mod tests {
             })),
         );
 
-        // Deve restaurar automaticamente a notificaÃ§Ã£o da release pendente
+        // Deve restaurar automaticamente a notificação da release pendente e preservar last_etag
         assert!(app.updater.available_release.is_some());
         assert!(app.updater.show_update_window);
         assert!(app.has_active_update_banner());
+        assert_eq!(
+            app.settings.updates.last_etag.as_deref(),
+            Some("W/\"etag-v99\"")
+        );
 
-        // 3. Simula que o usuÃ¡rio atualizou e agora o GitHub retorna UpToDate
+        // 3. Simula que o usuário atualizou e agora o GitHub retorna UpToDate com novo ETag
         app.handle_update_event(
             &ctx,
             UpdateEvent::CheckFinished(Ok(CheckOutcome::UpToDate {
                 checked_at: "2026-11-09T12:10:00Z".to_string(),
+                etag: Some("W/\"etag-v100\"".to_string()),
             })),
         );
 
@@ -433,5 +459,23 @@ mod tests {
         assert!(!app.has_active_update_banner());
         assert!(app.settings.updates.last_known_release_tag.is_none());
         assert!(app.settings.updates.last_known_release_json.is_none());
+        assert_eq!(
+            app.settings.updates.last_etag.as_deref(),
+            Some("W/\"etag-v100\"")
+        );
+
+        // 4. Cancelamento explícito do download mantém DownloadStatus::Cancelled
+        app.updater.download_progress = Some(DownloadProgress {
+            status: DownloadStatus::Downloading,
+            ..Default::default()
+        });
+        app.handle_update_event(&ctx, UpdateEvent::DownloadCancelled);
+        assert_eq!(
+            app.updater
+                .download_progress
+                .as_ref()
+                .map(|p| &p.status),
+            Some(&DownloadStatus::Cancelled)
+        );
     }
 }

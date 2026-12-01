@@ -31,6 +31,10 @@ impl eframe::App for VisorApp {
                 self.trigger_association_check();
             }
         self.was_window_focused = is_focused;
+        if is_focused && !self.dark_titlebar_applied {
+            self.dark_titlebar_applied =
+                crate::system::explorer::try_apply_dark_titlebar_current_process();
+        }
 
         if self.show_info {
             let total_width = ui.available_width();

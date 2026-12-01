@@ -25,6 +25,7 @@ pub fn fit_rect(bounds: Rect, image: Vec2) -> Rect {
     Rect::from_center_size(bounds.center(), image * scale)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn zoom_about(
     canvas: Rect,
     image_px: Vec2,

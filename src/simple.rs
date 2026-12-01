@@ -224,8 +224,8 @@ pub fn decode_sgi(data: &[u8]) -> Result<Built, String> {
                             ..512 + z * plane + (src_y + 1) * xsize as usize,
                     )
                     .ok_or_else(|| "SGI truncado".to_owned())?;
-                for x in 0..xsize as usize {
-                    put_channel(&mut rgba, xsize, x, y, z, zsize as usize, row[x]);
+                for (x, &sample) in row.iter().enumerate().take(xsize as usize) {
+                    put_channel(&mut rgba, xsize, x, y, z, zsize as usize, sample);
                 }
             }
         }
@@ -241,8 +241,8 @@ pub fn decode_sgi(data: &[u8]) -> Result<Built, String> {
                     xsize as usize,
                 )?;
                 let dest_y = ysize as usize - 1 - y;
-                for x in 0..xsize as usize {
-                    put_channel(&mut rgba, xsize, x, dest_y, z, zsize as usize, line[x]);
+                for (x, &sample) in line.iter().enumerate().take(xsize as usize) {
+                    put_channel(&mut rgba, xsize, x, dest_y, z, zsize as usize, sample);
                 }
             }
         }

@@ -78,9 +78,13 @@ impl Default for BitmapV5Header {
     }
 }
 
+#[allow(clippy::upper_case_acronyms)]
 pub type HWND = *mut std::ffi::c_void;
+#[allow(clippy::upper_case_acronyms)]
 pub type HANDLE = *mut std::ffi::c_void;
+#[allow(clippy::upper_case_acronyms)]
 pub type HGLOBAL = *mut std::ffi::c_void;
+#[allow(clippy::upper_case_acronyms)]
 pub type BOOL = i32;
 
 #[link(name = "user32")]

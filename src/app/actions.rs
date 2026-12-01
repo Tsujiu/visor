@@ -107,6 +107,7 @@ impl VisorApp {
             is_checking_associations: false,
             was_settings_opened_for_assoc: false,
             was_window_focused: true,
+            dark_titlebar_applied: false,
             settings,
             settings_writer: Some(crate::system::config::SettingsWriter::new()),
             wheel_nav_accumulator: 0.0,
@@ -135,29 +136,40 @@ impl VisorApp {
         app.trigger_association_check();
         app.check_post_update_whats_new();
 
-        // Se uma versÃ£o desatualizada jÃ¡ foi identificada anteriormente, restaura a notificaÃ§Ã£o imediatamente
-        if let Some(tag) = &app.settings.updates.last_known_release_tag
+        // Se uma versão desatualizada já foi identificada anteriormente, restaura a notificação imediatamente
+        // ou limpa o cache caso o executável atual já esteja na versão igual ou superior
+        let stale_cached_release = app
+            .settings
+            .updates
+            .last_known_release_tag
+            .as_deref()
+            .is_some_and(|tag| !crate::updater::version::is_newer_than_current(tag));
+        if stale_cached_release {
+            app.settings.updates.last_known_release_tag = None;
+            app.settings.updates.last_known_release_json = None;
+            app.save_settings();
+        } else if let Some(tag) = &app.settings.updates.last_known_release_tag
             && crate::updater::version::is_newer_than_current(tag)
-                && let Some(json_str) = &app.settings.updates.last_known_release_json
-                    && let Ok(release) =
-                        serde_json::from_str::<crate::updater::GitHubRelease>(json_str)
-                    {
-                        let is_ignored = app
-                            .settings
-                            .updates
-                            .ignored_version
-                            .as_deref()
-                            .map(|ign| {
-                                crate::updater::version::clean_version_str(ign)
-                                    == crate::updater::version::clean_version_str(&release.tag_name)
-                            })
-                            .unwrap_or(false);
+            && let Some(json_str) = &app.settings.updates.last_known_release_json
+            && let Ok(release) =
+                serde_json::from_str::<crate::updater::GitHubRelease>(json_str)
+        {
+            let is_ignored = app
+                .settings
+                .updates
+                .ignored_version
+                .as_deref()
+                .map(|ign| {
+                    crate::updater::version::clean_version_str(ign)
+                        == crate::updater::version::clean_version_str(&release.tag_name)
+                })
+                .unwrap_or(false);
 
-                        app.updater.available_release = Some(release);
-                        if !is_ignored {
-                            app.updater.show_update_window = true;
-                        }
-                    }
+            app.updater.available_release = Some(release);
+            if !is_ignored {
+                app.updater.show_update_window = true;
+            }
+        }
         app.trigger_background_update_check_if_needed();
         if let Some(path) = initial {
             app.open_input(path);
@@ -789,9 +801,7 @@ impl VisorApp {
             Some(p) => Some(p.to_path_buf()),
             None => self.current_path().map(Path::to_path_buf),
         };
-        let Some(path) = path else {
-            return None;
-        };
+        let path = path?;
 
         if !path.exists() {
             self.error = Some(format!("Arquivo não encontrado: {}", path.display()));
@@ -832,9 +842,7 @@ impl VisorApp {
             Some(p) => Some(p.to_path_buf()),
             None => self.current_path().map(Path::to_path_buf),
         };
-        let Some(path) = path else {
-            return None;
-        };
+        let path = path?;
 
         if !path.exists() {
             self.error = Some(format!("Arquivo não encontrado: {}", path.display()));
@@ -1293,8 +1301,11 @@ impl VisorApp {
                                             }
                                 self.save_settings();
                             }
-                            crate::updater::CheckOutcome::UpToDate { checked_at } => {
+                            crate::updater::CheckOutcome::UpToDate { checked_at, etag } => {
                                 self.settings.updates.last_check = Some(checked_at.clone());
+                                if let Some(new_etag) = etag {
+                                    self.settings.updates.last_etag = Some(new_etag.clone());
+                                }
                                 self.updater.available_release = None;
                                 self.settings.updates.last_known_release_tag = None;
                                 self.settings.updates.last_known_release_json = None;
@@ -1303,8 +1314,12 @@ impl VisorApp {
                             crate::updater::CheckOutcome::UpdateAvailable {
                                 release,
                                 checked_at,
+                                etag,
                             } => {
                                 self.settings.updates.last_check = Some(checked_at.clone());
+                                if let Some(new_etag) = etag {
+                                    self.settings.updates.last_etag = Some(new_etag.clone());
+                                }
                                 self.settings.updates.last_known_release_tag =
                                     Some(release.tag_name.clone());
                                 self.settings.updates.last_known_release_json =
@@ -1355,6 +1370,12 @@ impl VisorApp {
             crate::updater::UpdateEvent::DownloadCompleted(path) => {
                 if let Some(prog) = &mut self.updater.download_progress {
                     prog.status = crate::updater::DownloadStatus::Completed(path);
+                }
+                ctx.request_repaint();
+            }
+            crate::updater::UpdateEvent::DownloadCancelled => {
+                if let Some(prog) = &mut self.updater.download_progress {
+                    prog.status = crate::updater::DownloadStatus::Cancelled;
                 }
                 ctx.request_repaint();
             }

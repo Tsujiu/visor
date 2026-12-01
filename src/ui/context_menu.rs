@@ -138,8 +138,7 @@ pub fn render_context_menu(app: &mut VisorApp, ui: &mut egui::Ui, target_path: O
     // =========================================================================
     // CASO A: Menu acionado em miniatura diferente da imagem ativa no momento
     // =========================================================================
-    if !is_current && target_path.is_some() {
-        let path = target_path.unwrap();
+    if !is_current && let Some(path) = target_path {
         let target_idx = app.files.iter().position(|p| p == path);
 
         if let Some(idx) = target_idx

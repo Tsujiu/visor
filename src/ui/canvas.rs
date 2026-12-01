@@ -56,16 +56,19 @@ pub fn render_canvas(app: &mut VisorApp, ui: &mut egui::Ui) {
     let ppp = ui.pixels_per_point();
     let (min_scale, max_scale) = scale_limits(ppp);
 
-    // 3. Atalhos de Zoom no teclado (+ e -) ancorados no cursor
-    let zoom_in = ui.input(|input| input.key_pressed(Key::Plus) || input.key_pressed(Key::Equals));
-    let zoom_out = ui.input(|input| input.key_pressed(Key::Minus));
-    if zoom_in || zoom_out {
-        let factor = if zoom_in { 1.15 } else { 1.0 / 1.15 };
-        let anchor = ui
-            .ctx()
-            .input(|input| input.pointer.hover_pos())
-            .unwrap_or_else(|| canvas.center());
-        apply_zoom(app, canvas, image_px, anchor, factor, min_scale, max_scale);
+    // 3. Atalhos de Zoom no teclado (+ e -) ancorados no cursor (desativados durante entrada de texto ou modais)
+    if !ui.ctx().egui_wants_keyboard_input() && !app.has_open_modal() {
+        let zoom_in =
+            ui.input(|input| input.key_pressed(Key::Plus) || input.key_pressed(Key::Equals));
+        let zoom_out = ui.input(|input| input.key_pressed(Key::Minus));
+        if zoom_in || zoom_out {
+            let factor = if zoom_in { 1.15 } else { 1.0 / 1.15 };
+            let anchor = ui
+                .ctx()
+                .input(|input| input.pointer.hover_pos())
+                .unwrap_or_else(|| canvas.center());
+            apply_zoom(app, canvas, image_px, anchor, factor, min_scale, max_scale);
+        }
     }
 
     // 4. Duplo clique para alternar entre Ajustar à Tela (Fit) e 100% (Tamanho Real)
@@ -371,8 +374,8 @@ pub fn is_canvas_interaction_active(
     if ui.ctx().egui_wants_keyboard_input() {
         return false;
     }
-    // Se o cursor estiver sobre uma janela modal aberta (Configurações, Formatos, Conversão, Seletor de Cores)
-    if (app.show_settings || app.show_formats || app.show_batch || app.show_color_picker)
+    // Se o cursor estiver sobre uma janela modal aberta (Configurações, Formatos, Conversão, Cores, Apoio, Atualização)
+    if app.has_open_modal()
         && let Some(pos) = response.hover_pos()
             && let Some(top_layer) = ui.ctx().layer_id_at(pos)
                 && top_layer != ui.layer_id() {

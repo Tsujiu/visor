@@ -27,6 +27,7 @@ pub const PM_REMOVE: u32 = 0x0001;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
+#[allow(clippy::upper_case_acronyms)]
 pub struct POINT {
     pub x: i32,
     pub y: i32,
@@ -34,6 +35,7 @@ pub struct POINT {
 
 #[repr(C)]
 #[derive(Clone, Copy)]
+#[allow(clippy::upper_case_acronyms)]
 pub struct MSG {
     pub hwnd: *mut std::ffi::c_void,
     pub message: u32,

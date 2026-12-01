@@ -334,9 +334,11 @@ impl AppSettings {
             Ok(mut settings) => {
                 if settings.schema_version > CURRENT_SCHEMA_VERSION {
                     let future_v = settings.schema_version;
-                    let mut safe_settings = AppSettings::default();
-                    safe_settings.schema_version = future_v;
-                    safe_settings.is_future_version = true;
+                    let safe_settings = AppSettings {
+                        schema_version: future_v,
+                        is_future_version: true,
+                        ..Default::default()
+                    };
                     let msg = format!(
                         "Versão futura de schema detectada (v{}, suportada: v{}). O arquivo original foi preservado com todos os dados futuros e padrões seguros foram adotados em memória.",
                         future_v, CURRENT_SCHEMA_VERSION
@@ -457,7 +459,7 @@ use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::thread::{self, JoinHandle};
 
 enum WriterMsg {
-    Save(AppSettings, Option<PathBuf>),
+    Save(Box<AppSettings>, Option<PathBuf>),
     Shutdown,
 }
 
@@ -532,13 +534,13 @@ impl SettingsWriter {
 
     /// Agenda a gravação assíncrona da configuração.
     pub fn schedule_save(&self, settings: AppSettings) {
-        let _ = self.tx.send(WriterMsg::Save(settings, None));
+        let _ = self.tx.send(WriterMsg::Save(Box::new(settings), None));
     }
 
     /// Agenda a gravação em um caminho específico (útil para testes isolados).
     #[allow(dead_code)]
     pub fn schedule_save_to_path(&self, settings: AppSettings, path: PathBuf) {
-        let _ = self.tx.send(WriterMsg::Save(settings, Some(path)));
+        let _ = self.tx.send(WriterMsg::Save(Box::new(settings), Some(path)));
     }
 
     /// Encerra o worker aguardando o flush completo da gravação final para disco.
@@ -892,9 +894,11 @@ mod tests {
                 expected_rgba
             );
 
-            let mut settings = AppSettings::default();
-            settings.custom_color = expected_rgba;
-            settings.background = CanvasBackground::Custom(color32);
+            let settings = AppSettings {
+                custom_color: expected_rgba,
+                background: CanvasBackground::Custom(color32),
+                ..Default::default()
+            };
 
             // Salva no disco
             settings
@@ -945,15 +949,16 @@ mod tests {
         let settings_file = temp_dir.join("settings.json");
 
         let original_custom = [24, 128, 240, 215];
-        let mut settings = AppSettings::default();
-        settings.custom_color = original_custom;
-        settings.background =
-            CanvasBackground::Custom(eframe::egui::Color32::from_rgba_unmultiplied(
+        let settings = AppSettings {
+            custom_color: original_custom,
+            background: CanvasBackground::Custom(eframe::egui::Color32::from_rgba_unmultiplied(
                 original_custom[0],
                 original_custom[1],
                 original_custom[2],
                 original_custom[3],
-            ));
+            )),
+            ..Default::default()
+        };
         settings
             .save_to_path(&settings_file)
             .expect("salvamento falhou");
@@ -1013,15 +1018,16 @@ mod tests {
         let settings_file = temp_dir.join("settings.json");
 
         let custom_rgba = [15, 85, 175, 220];
-        let mut settings = AppSettings::default();
-        settings.custom_color = custom_rgba;
-        settings.background =
-            CanvasBackground::Custom(eframe::egui::Color32::from_rgba_unmultiplied(
+        let settings = AppSettings {
+            custom_color: custom_rgba,
+            background: CanvasBackground::Custom(eframe::egui::Color32::from_rgba_unmultiplied(
                 custom_rgba[0],
                 custom_rgba[1],
                 custom_rgba[2],
                 custom_rgba[3],
-            ));
+            )),
+            ..Default::default()
+        };
 
         // 1. Salva
         settings

@@ -23,6 +23,7 @@ use std::ffi::c_void;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[allow(clippy::upper_case_acronyms)]
 pub struct GUID {
     pub data1: u32,
     pub data2: u16,
