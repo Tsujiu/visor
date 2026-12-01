@@ -138,6 +138,38 @@ impl eframe::App for VisorApp {
         self.pump(ui.ctx());
         self.sync_title(ui.ctx());
         self.handle_gallery_capture(ui);
+
+        // Expiração automática suave de notificações informativas após 4,5s
+        let now = ui.ctx().input(|i| i.time);
+        if self.notice != self.last_notice_text {
+            self.last_notice_text.clone_from(&self.notice);
+            self.notice_expires_at = self.notice.as_ref().map(|_| now + 4.5);
+        } else if let (Some(_), Some(expires_at)) = (&self.notice, self.notice_expires_at) {
+            if now >= expires_at {
+                self.notice = None;
+                self.last_notice_text = None;
+                self.notice_expires_at = None;
+            } else {
+                ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(
+                    (expires_at - now).max(0.1),
+                ));
+            }
+        }
+
+        // Mantém dimensões mais recentes da janela para persistência ao sair/salvar
+        let (inner_rect, is_maximized) = ui
+            .ctx()
+            .input(|i| (i.viewport().inner_rect, i.viewport().maximized.unwrap_or(false)));
+        if !is_maximized
+            && let Some(rect) = inner_rect
+            && rect.width() >= 280.0
+            && rect.height() >= 200.0
+            && rect.width() <= 3840.0
+            && rect.height() <= 2160.0
+        {
+            self.settings.window_width = rect.width();
+            self.settings.window_height = rect.height();
+        }
     }
 }
 

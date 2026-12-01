@@ -26,6 +26,11 @@ pub fn handle_keys(app: &mut VisorApp, ui: &mut egui::Ui) {
             app.copy_current_image(ui.ctx());
         }
 
+        let paste = ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::V));
+        if paste {
+            app.paste_from_clipboard(ui.ctx());
+        }
+
         let delete = ui.input_mut(|input| {
             let plain = !input.modifiers.command && !input.modifiers.alt && !input.modifiers.shift;
             if plain && input.key_pressed(Key::Delete) {
@@ -47,6 +52,9 @@ pub fn handle_keys(app: &mut VisorApp, ui: &mut egui::Ui) {
             fit,
             actual,
             rotate,
+            flip_h,
+            flip_v,
+            reload,
             shift,
             fullscreen,
             info,
@@ -64,6 +72,9 @@ pub fn handle_keys(app: &mut VisorApp, ui: &mut egui::Ui) {
                 plain && input.key_pressed(Key::F),
                 plain && (input.key_pressed(Key::Num1) || input.key_pressed(Key::Num0)),
                 !input.modifiers.command && !input.modifiers.alt && input.key_pressed(Key::R),
+                plain && input.key_pressed(Key::H),
+                plain && input.key_pressed(Key::V),
+                plain && input.key_pressed(Key::F5),
                 input.modifiers.shift,
                 plain && input.key_pressed(Key::F11),
                 plain && input.key_pressed(Key::I),
@@ -95,6 +106,15 @@ pub fn handle_keys(app: &mut VisorApp, ui: &mut egui::Ui) {
         }
         if rotate {
             app.rotate(ui.ctx(), !shift);
+        }
+        if flip_h {
+            app.flip(ui.ctx(), true);
+        }
+        if flip_v {
+            app.flip(ui.ctx(), false);
+        }
+        if reload {
+            app.reload_current();
         }
         if info {
             app.show_info = !app.show_info;
@@ -219,5 +239,88 @@ mod tests {
             CanvasBackground::DarkChecker,
             "Atalho B deve funcionar normalmente quando nenhum modal estiver aberto"
         );
+    }
+
+    #[test]
+    fn test_flip_hotkeys_and_escape_closes_dialogs() {
+        let ctx = egui::Context::default();
+        let mut app = VisorApp::new(&ctx, None);
+        app.show_formats = false;
+        app.show_batch = false;
+        app.show_settings = false;
+        app.show_support = false;
+        app.show_color_picker = false;
+        app.updater.show_update_window = false;
+        app.updater.show_whats_new_window = false;
+
+        let decoded = visor::decoded_from_rgba(
+            vec![
+                255, 0, 0, 255, 0, 255, 0, 255,
+                0, 0, 255, 255, 255, 255, 255, 255,
+            ],
+            2,
+            2,
+            "test",
+            "FlipTest",
+            "",
+        )
+        .unwrap();
+        app.install(&ctx, std::sync::Arc::new(decoded));
+
+        let key_h = egui::RawInput {
+            events: vec![egui::Event::Key {
+                key: Key::H,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            }],
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(key_h, |ui| handle_keys(&mut app, ui));
+        out.textures_delta.clear();
+        assert_eq!(
+            &app.picture.as_ref().unwrap().decoded.frames[0].rgba[0..4],
+            &[0, 255, 0, 255]
+        );
+
+        let key_v = egui::RawInput {
+            events: vec![egui::Event::Key {
+                key: Key::V,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            }],
+            ..Default::default()
+        };
+        let mut out2 = ctx.run_ui(key_v, |ui| handle_keys(&mut app, ui));
+        out2.textures_delta.clear();
+        assert_eq!(
+            &app.picture.as_ref().unwrap().decoded.frames[0].rgba[0..4],
+            &[255, 255, 255, 255]
+        );
+
+        // Escape fecha todas as janelas modais abertas
+        app.show_formats = true;
+        app.show_batch = true;
+        app.show_settings = true;
+        let esc_input = egui::RawInput {
+            events: vec![egui::Event::Key {
+                key: Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            }],
+            ..Default::default()
+        };
+        let mut out3 = ctx.run_ui(esc_input, |ui| {
+            crate::ui::render_formats_window(&mut app, ui.ctx());
+            crate::ui::render_batch_window(&mut app, ui.ctx());
+            crate::ui::render_settings_window(&mut app, ui.ctx());
+        });
+        out3.textures_delta.clear();
+        assert!(!app.show_formats && !app.show_batch && !app.show_settings);
     }
 }

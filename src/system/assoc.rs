@@ -847,6 +847,37 @@ pub fn register_exe_at_root(
         }
     }
 
+    // 5. Applications\visor.exe: melhora nome amigável, comando e SupportedTypes no diálogo "Abrir com" do Windows 10/11
+    let app_reg_path = format!("{base_prefix}Software\\Classes\\Applications\\visor.exe");
+    if let Ok((app_key, _)) = root.create_subkey(&app_reg_path) {
+        let _ = app_key.set_value("FriendlyAppName", &APP_NAME);
+        if let Ok((def_icon, _)) = root.create_subkey(format!("{app_reg_path}\\DefaultIcon")) {
+            let _ = def_icon.set_value("", &icon_value);
+        }
+        if let Ok((app_cmd, _)) =
+            root.create_subkey(format!("{app_reg_path}\\shell\\open\\command"))
+        {
+            let _ = app_cmd.set_value("", &command_value);
+        }
+        if let Ok((supported, _)) = root.create_subkey(format!("{app_reg_path}\\SupportedTypes"))
+        {
+            for ext in &extensions {
+                let _ = supported.set_value(format!(".{ext}"), &"");
+            }
+        }
+    }
+
+    // 6. App Paths\visor.exe: permite iniciar o VISOR via Win+R ("visor") e ShellExecute
+    let app_paths_key = format!(
+        "{base_prefix}Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\visor.exe"
+    );
+    if let Ok((ap_key, _)) = root.create_subkey(&app_paths_key) {
+        let _ = ap_key.set_value("", &exe_display);
+        if let Some(parent_dir) = exe_path.parent() {
+            let _ = ap_key.set_value("Path", &parent_dir.display().to_string());
+        }
+    }
+
     Ok(AssociationReport {
         prog_id_registered: true,
         capabilities_registered: true,
@@ -874,6 +905,14 @@ pub fn unregister_exe_at_root(root: &RegKey, prefix: &str) -> Result<usize, Stri
 
     let visor_caps_root = format!("{base_prefix}Software\\Visor");
     let _ = root.delete_subkey_all(&visor_caps_root);
+
+    let apps_key_path = format!("{base_prefix}Software\\Classes\\Applications\\visor.exe");
+    let _ = root.delete_subkey_all(&apps_key_path);
+
+    let app_paths_key = format!(
+        "{base_prefix}Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\visor.exe"
+    );
+    let _ = root.delete_subkey_all(&app_paths_key);
 
     let reg_apps_path = format!("{base_prefix}Software\\RegisteredApplications");
     if let Ok(reg_apps_key) = root.open_subkey_with_flags(&reg_apps_path, KEY_SET_VALUE) {
@@ -1066,6 +1105,31 @@ pub mod tests {
         let _visor_open_with: String = open_with_key
             .get_value("Visor.Image")
             .expect("Visor.Image deve estar presente em OpenWithProgids");
+
+        // Verifica Applications\visor.exe e App Paths\visor.exe
+        let app_key = guard
+            .root
+            .open_subkey(format!(
+                "{}\\Software\\Classes\\Applications\\visor.exe",
+                guard.prefix
+            ))
+            .expect("Applications\\visor.exe deve existir");
+        let friendly: String = app_key
+            .get_value("FriendlyAppName")
+            .expect("FriendlyAppName deve existir");
+        assert_eq!(friendly, "VISOR");
+
+        let app_paths_key = guard
+            .root
+            .open_subkey(format!(
+                "{}\\Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\visor.exe",
+                guard.prefix
+            ))
+            .expect("App Paths\\visor.exe deve existir");
+        let ap_exe: String = app_paths_key
+            .get_value("")
+            .expect("caminho do executável em App Paths deve existir");
+        assert_eq!(ap_exe, exe_path.display().to_string());
 
         // 2. Segunda execução (idempotência): não pode falhar nem corromper
         let report2 = register_exe_at_root(&guard.root, &guard.prefix, &exe_path)
@@ -1615,6 +1679,24 @@ pub mod tests {
             guard
                 .root
                 .open_subkey(format!("{}\\Software\\Visor", guard.prefix))
+                .is_err()
+        );
+        assert!(
+            guard
+                .root
+                .open_subkey(format!(
+                    "{}\\Software\\Classes\\Applications\\visor.exe",
+                    guard.prefix
+                ))
+                .is_err()
+        );
+        assert!(
+            guard
+                .root
+                .open_subkey(format!(
+                    "{}\\Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\visor.exe",
+                    guard.prefix
+                ))
                 .is_err()
         );
 

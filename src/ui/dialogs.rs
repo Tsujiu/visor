@@ -133,6 +133,9 @@ pub fn render_formats_window(app: &mut VisorApp, ctx: &Context) {
     let mut open = app.show_formats;
     let tr = *app.tr();
     let palette = ThemePalette::dark();
+    if open && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        open = false;
+    }
 
     egui::Window::new(tr.formats_catalog)
         .open(&mut open)
@@ -361,6 +364,9 @@ pub fn render_batch_window(app: &mut VisorApp, ctx: &Context) {
     let mut run = false;
     let mut clear = false;
     let palette = ThemePalette::dark();
+    if open && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        open = false;
+    }
 
     egui::Window::new(tr.batch_export)
         .open(&mut open)

@@ -36,7 +36,7 @@ const FORMATS: &[FormatSpec] = &[
         category: Category::Animation,
         extensions: &["gif"],
         support: Support::Full,
-        note: "Animação com duração e ordem. Descarte de quadro é sobreposição com alfa.",
+        note: "Animação com duração, ordem e descarte completo de quadros (None/Background/Previous).",
     },
     FormatSpec {
         id: "bmp",
@@ -77,6 +77,14 @@ const FORMATS: &[FormatSpec] = &[
         extensions: &["avif", "avis"],
         support: Support::ReadOnly,
         note: "Decodificador pure-Rust via oxideav-avif. Suporte a AVIF estático e sequências AVIS sem dependência C.",
+    },
+    FormatSpec {
+        id: "heif",
+        name: "HEIC / HEIF",
+        category: Category::Raster,
+        extensions: &["heic", "heif", "hif"],
+        support: Support::Partial,
+        note: "Decodificação via Windows Imaging Component (WIC) quando a Extensão HEIF do Windows está instalada, ou ImageMagick como alternativa.",
     },
     FormatSpec {
         id: "jxl",
@@ -550,6 +558,7 @@ pub fn libraries() -> &'static [(&'static str, &'static str)] {
         ("farbfeld", "Farbfeld (FF) 16 bits/canal RGBA"),
         ("xbm", "X11 Bitmap (XBM) monocromático 1-bit"),
         ("GDI+", "EMF e WMF no Windows"),
-        ("ImageMagick (opcional, no PATH)", "PDF, EPS, PS, AI"),
+        ("WIC (Windows COM)", "HEIC / HEIF quando codec Windows está presente"),
+        ("ImageMagick (opcional, no PATH)", "PDF, EPS, PS, AI e fallback HEIC/HEIF"),
     ]
 }

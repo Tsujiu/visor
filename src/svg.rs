@@ -6,8 +6,8 @@ pub fn decode_svg(data: &[u8]) -> Result<Built, String> {
     let options = resvg::usvg::Options::default();
     let tree = resvg::usvg::Tree::from_data(data, &options).map_err(|err| format!("SVG: {err}"))?;
     let size = tree.size();
-    let width = size.width().ceil() as u32;
-    let height = size.height().ceil() as u32;
+    let width = size.width().max(1.0).ceil() as u32;
+    let height = size.height().max(1.0).ceil() as u32;
     check_dims(width, height)?;
     let mut pixmap = resvg::tiny_skia::Pixmap::new(width, height)
         .ok_or_else(|| "não foi possível alocar o SVG".to_owned())?;

@@ -16,6 +16,7 @@ mod dxf;
 mod emf;
 mod export;
 mod farbfeld;
+mod heif;
 mod jp2;
 mod jxl;
 mod ktex;
@@ -43,8 +44,8 @@ pub use catalog::{
     FormatSpec, browsable_extension, external_extensions, formats, libraries, partial_extensions,
     verified_extensions,
 };
-pub use decode::{browsable, open_image, thumbnail};
-pub use export::{ExportKind, export_image, export_many};
+pub use decode::{browsable, decoded_from_rgba, open_image, open_png_bytes, thumbnail};
+pub use export::{ExportKind, export_decoded, export_image, export_many};
 pub use magick::available as magick_available;
 pub use model::{Category, Decoded, Frame, ImageInfo, Support};
 

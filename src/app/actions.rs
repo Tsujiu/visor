@@ -13,13 +13,13 @@ use eframe::egui::{
 
 use super::state::{ClipboardMsg, Inflight, LoadMsg, Picture, TrashMsg, View, VisorApp};
 use crate::core::image_cache::{CacheKey, ImageCache};
-use crate::core::image_ops::rotate_pixels;
+use crate::core::image_ops::{flip_pixels, rotate_pixels};
 use crate::core::navigation::{cmp_name, is_image_path, list_images};
 #[cfg(not(test))]
 use crate::system::assoc::ensure_registered_in_background;
 use crate::system::clipboard::{
-    ClipboardPublishResult, get_valid_window_handle, prepare_dibv5, prepare_png,
-    publish_to_clipboard,
+    ClipboardPublishResult, ClipboardReadResult, get_valid_window_handle, prepare_dibv5,
+    prepare_png, publish_to_clipboard, read_clipboard_image,
 };
 use crate::system::paths::{kind_from_path, normalize_path, same_path};
 use crate::system::shell_sta::ShellStaExecutor;
@@ -121,6 +121,8 @@ impl VisorApp {
             notice_tx,
             notice_rx,
             notice: None,
+            last_notice_text: None,
+            notice_expires_at: None,
             clipboard_rx: None,
             clipboard_token: 0,
             shell_sta,
@@ -683,6 +685,90 @@ impl VisorApp {
         self.upload_frame(ctx);
     }
 
+    pub fn flip(&mut self, ctx: &Context, horizontal: bool) {
+        let Some(picture) = self.picture.as_mut() else {
+            return;
+        };
+        let decoded = Arc::make_mut(&mut picture.decoded);
+        for frame in &mut decoded.frames {
+            frame.rgba = flip_pixels(&frame.rgba, frame.width, frame.height, horizontal);
+        }
+        self.upload_frame(ctx);
+    }
+
+    pub fn reload_current(&mut self) {
+        if let Some(path) = self.current_path().map(Path::to_path_buf) {
+            self.cache.invalidate_path(&path);
+            self.open_input(path);
+            self.notice = Some(self.tr().reload_image.to_owned());
+        } else if let Some(dir) = self.last_dir.clone() {
+            self.open_input(dir);
+            self.notice = Some(self.tr().reload_image.to_owned());
+        }
+    }
+
+    pub fn install_memory_image(&mut self, ctx: &Context, decoded: visor::Decoded) {
+        if let Some(job) = &self.job {
+            job.cancel_token.cancel();
+        }
+        self.job = None;
+        self.queued = None;
+        self.loading = false;
+        self.generation = self.generation.wrapping_add(1);
+        self.set_files(Vec::new(), 0);
+        let dims = (decoded.info.original_w, decoded.info.original_h);
+        self.install(ctx, Arc::new(decoded));
+        self.notice = Some(format!("{} ({}×{})", self.tr().paste_image, dims.0, dims.1));
+        ctx.request_repaint();
+    }
+
+    pub fn paste_from_clipboard(&mut self, ctx: &Context) {
+        let Some(hwnd) = get_valid_window_handle() else {
+            self.error =
+                Some("Não foi possível acessar a área de transferência: janela ativa ausente.".to_owned());
+            return;
+        };
+
+        match read_clipboard_image(hwnd) {
+            ClipboardReadResult::Png(bytes) => match visor::open_png_bytes(&bytes) {
+                Ok(decoded) => self.install_memory_image(ctx, decoded),
+                Err(err) => {
+                    self.error = Some(format!("Não foi possível colar PNG da área de transferência: {err}"));
+                }
+            },
+            ClipboardReadResult::Rgba {
+                width,
+                height,
+                pixels,
+            } => match visor::decoded_from_rgba(
+                pixels,
+                width,
+                height,
+                "clipboard",
+                "Área de Transferência",
+                "Imagem colada diretamente da área de transferência",
+            ) {
+                Ok(decoded) => self.install_memory_image(ctx, decoded),
+                Err(err) => {
+                    self.error = Some(format!("Não foi possível colar imagem DIB: {err}"));
+                }
+            },
+            ClipboardReadResult::Files(paths) => {
+                if paths.is_empty() {
+                    self.notice = Some(self.tr().clipboard_empty_notice.to_owned());
+                } else {
+                    self.open_paths(paths);
+                }
+            }
+            ClipboardReadResult::Empty => {
+                self.notice = Some(self.tr().clipboard_empty_notice.to_owned());
+            }
+            ClipboardReadResult::Failed(err) => {
+                self.error = Some(format!("Falha ao colar da área de transferência: {err}"));
+            }
+        }
+    }
+
     pub fn copy_current_image(&mut self, ctx: &Context) {
         let Some(picture) = &self.picture else {
             return;
@@ -923,14 +1009,21 @@ impl VisorApp {
     }
 
     pub fn export_current(&mut self, frame: &eframe::Frame) {
-        let Some(src) = self.current_path().map(Path::to_path_buf) else {
-            return;
+        let src_path = self.current_path().map(Path::to_path_buf);
+        let mem_decoded = if src_path.is_none() {
+            self.picture.as_ref().map(|p| Arc::clone(&p.decoded))
+        } else {
+            None
         };
+        if src_path.is_none() && mem_decoded.is_none() {
+            return;
+        }
         let tr = *self.tr();
-        let stem = src
-            .file_stem()
+        let stem = src_path
+            .as_deref()
+            .and_then(|src| src.file_stem())
             .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "imagem".to_owned());
+            .unwrap_or_else(|| "imagem_colada".to_owned());
         let mut dialog = rfd::FileDialog::new()
             .set_title(tr.export_btn)
             .set_parent(frame)
@@ -950,7 +1043,14 @@ impl VisorApp {
         let dst_clone = dst.clone();
         self.notice = Some("Exportando…".to_owned());
         std::thread::spawn(move || {
-            let text = match visor::export_image(&src, &dst, kind) {
+            let res = if let Some(src) = src_path {
+                visor::export_image(&src, &dst, kind)
+            } else if let Some(decoded) = mem_decoded {
+                visor::export_decoded(&decoded, &dst, kind)
+            } else {
+                Err("imagem ausente".to_owned())
+            };
+            let text = match res {
                 Ok(()) => {
                     cache.invalidate_path(&dst_clone);
                     format!("Exportado: {}", dst.display())
@@ -1167,20 +1267,12 @@ impl VisorApp {
         self.save_settings();
     }
 
-    pub fn take_drops(&mut self, ctx: &Context) {
-        let mut dropped: Vec<PathBuf> = ctx.input(|input| {
-            input
-                .raw
-                .dropped_files
-                .iter()
-                .map(|file| file.path().to_path_buf())
-                .collect()
-        });
-        if dropped.len() == 1 {
-            self.open_input(dropped.remove(0));
+    pub fn open_paths(&mut self, mut paths: Vec<PathBuf>) {
+        if paths.len() == 1 {
+            self.open_input(paths.remove(0));
             return;
         }
-        let mut images: Vec<PathBuf> = dropped
+        let mut images: Vec<PathBuf> = paths
             .into_iter()
             .filter(|path| path.is_file() && is_image_path(path))
             .collect();
@@ -1193,6 +1285,18 @@ impl VisorApp {
         } else if let Some(path) = images.pop() {
             self.open_input(path);
         }
+    }
+
+    pub fn take_drops(&mut self, ctx: &Context) {
+        let dropped: Vec<PathBuf> = ctx.input(|input| {
+            input
+                .raw
+                .dropped_files
+                .iter()
+                .map(|file| file.path().to_path_buf())
+                .collect()
+        });
+        self.open_paths(dropped);
     }
 
     pub fn current_path(&self) -> Option<&Path> {
@@ -1209,7 +1313,10 @@ impl VisorApp {
         let title = match self.current_name() {
             Some(name) => format!("{name} — Visor"),
             None if self.loading => format!("{} — Visor", self.tr().loading),
-            None => "Visor".to_owned(),
+            None => match &self.picture {
+                Some(pic) => format!("{} — Visor", pic.info.name),
+                None => "Visor".to_owned(),
+            },
         };
         if self.title != title {
             self.title.clone_from(&title);

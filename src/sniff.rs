@@ -39,6 +39,7 @@ pub enum Kind {
     Farbfeld,
     Xbm,
     Avif,
+    Heif,
     Wmf,
     Mng,
     Lottie,
@@ -197,6 +198,14 @@ pub fn sniff(head: &[u8], tail: &[u8], ext: Option<&str>) -> Kind {
         if brand.windows(3).any(|b| b == b"crx") {
             return Kind::Cr3;
         }
+        if brand.windows(4).any(|b| {
+            matches!(
+                b,
+                b"heic" | b"heix" | b"hevc" | b"hevx" | b"mif1" | b"msf1" | b"heis"
+            )
+        }) {
+            return Kind::Heif;
+        }
     }
     if is_emf(head) {
         return Kind::Emf;
@@ -306,6 +315,7 @@ fn kind_from_id(id: &str) -> Kind {
         "farbfeld" | "ff" => Kind::Farbfeld,
         "xbm" => Kind::Xbm,
         "avif" => Kind::Avif,
+        "heif" | "heic" => Kind::Heif,
         "wmf" => Kind::Wmf,
         "mng" => Kind::Mng,
         "lottie" => Kind::Lottie,

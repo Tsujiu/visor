@@ -408,7 +408,10 @@ pub fn render_whats_new_window(app: &mut VisorApp, ctx: &Context) {
     if open_formats_catalog {
         app.show_formats = true;
         app.updater.show_whats_new_window = false;
-    } else if modal_response.should_close() || should_close {
+    } else if modal_response.should_close()
+        || should_close
+        || ctx.input(|i| i.key_pressed(egui::Key::Escape))
+    {
         app.updater.show_whats_new_window = false;
     }
 }

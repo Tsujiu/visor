@@ -74,11 +74,14 @@ fn main() -> eframe::Result {
         || capture_step6
         || capture_final;
 
+    let (boot_settings, _) = system::config::AppSettings::load();
+    let initial_window_size = boot_settings.sanitized_window_size();
+
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Visor")
             .with_icon(window_icon())
-            .with_inner_size([1200.0, 800.0])
+            .with_inner_size(initial_window_size)
             .with_min_inner_size([280.0, 200.0])
             .with_drag_and_drop(true),
         centered: true,

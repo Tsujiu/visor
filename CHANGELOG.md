@@ -2,6 +2,24 @@
 
 Todas as alterações notáveis neste projeto serão documentadas neste arquivo.
 
+## [1.0.4] - 2026-11-30
+
+### Adicionado
+- Suporte a arquivos **HEIC / HEIF / HIF** no Windows via **Windows Imaging Component (WIC / COM nativo)** quando a extensão HEIF do Windows está presente, com fallback para ImageMagick.
+- **Colar da Área de Transferência (`Ctrl+V`)**: abre imagens PNG, capturas `CF_DIBV5`/`CF_DIB` (como `Win+Shift+S`) e arquivos copiados do Explorador (`CF_HDROP`), com suporte a exportação direta via `Ctrl+S`.
+- Novos comandos rápidos: **Espelhar Horizontal (`H`)**, **Espelhar Vertical (`V`)** e **Recarregar do disco (`F5`)**, disponíveis também no menu de contexto em todos os 9 idiomas.
+- Manifesto oficial do Windows embutido (`RT_MANIFEST`): `PerMonitorV2` DPI, `longPathAware` para caminhos acima de 260 caracteres, `activeCodePage` UTF-8, `Common-Controls v6` e compatibilidade Windows 10/11.
+
+### Modificado
+- Atualização de dependências compatíveis no `Cargo.lock` (`webpki-roots`, `rustls-webpki`, `rustls-pki-types`, `exr`, `zip`, `flate2`, `zune-core`, `zlib-rs` etc.) sem adicionar bibliotecas C/MinGW externas.
+- Integração Shell aprimorada com registro limpo em `Applications\visor.exe` (`FriendlyAppName`, `SupportedTypes`) e `App Paths\visor.exe` (`HKCU`), mais persistência de tamanho da janela em `AppSettings` e expiração automática de notificações informativas (4,5s).
+- Fallbacks no `build.rs` para `rc.exe` do Windows SDK caso `windres` não esteja no ambiente local e eliminação de reabertura dupla ao detectar PNG/WebP estáticos.
+
+### Corrigido
+- Correção na composição de quadros animados em **GIF / APNG / WebP**: preservação integral dos métodos de descarte (`DisposeOp::Background`/`Previous`) sem fantasmas em áreas transparentes.
+- Correção do rótulo de tooltip do zoom na barra compacta/mínima (`interpolation_menu` no lugar do texto de erro).
+- Fechamento consistente com a tecla `Escape` em todas as janelas modais (`Formatos`, `Conversão em Lote`, `Configurações`, `Atualizações`, `Novidades`, `Apoiar` e `Seletor de Cores`) e garantia de dimensão mínima segura (>= 1 px) em SVGs fracionários.
+
 ## [1.0.3] - 2026-11-30
 
 ### Adicionado

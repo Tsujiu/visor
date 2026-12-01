@@ -33,6 +33,14 @@ fn default_check_interval() -> u32 {
     24
 }
 
+fn default_window_width() -> f32 {
+    1200.0
+}
+
+fn default_window_height() -> f32 {
+    800.0
+}
+
 /// Configurações do Update Center e verificação de atualizações.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct UpdateConfig {
@@ -217,6 +225,14 @@ pub struct AppSettings {
     #[serde(default)]
     pub language: crate::system::i18n::AppLanguage,
 
+    /// Largura persistida da janela principal do aplicativo.
+    #[serde(default = "default_window_width")]
+    pub window_width: f32,
+
+    /// Altura persistida da janela principal do aplicativo.
+    #[serde(default = "default_window_height")]
+    pub window_height: f32,
+
     /// Indica se o arquivo carregado possui versão de schema futura.
     /// Quando verdadeiro, a sobrescrita automática do arquivo original é estritamente bloqueada.
     #[serde(skip)]
@@ -239,12 +255,28 @@ impl Default for AppSettings {
             ignored_default_extensions: Vec::new(),
             updates: UpdateConfig::default(),
             language: crate::system::i18n::AppLanguage::System,
+            window_width: default_window_width(),
+            window_height: default_window_height(),
             is_future_version: false,
         }
     }
 }
 
 impl AppSettings {
+    /// Retorna dimensões de janela sanitizadas para inicialização segura no monitor.
+    pub fn sanitized_window_size(&self) -> [f32; 2] {
+        let w = if self.window_width.is_finite() {
+            self.window_width.clamp(420.0, 3840.0)
+        } else {
+            default_window_width()
+        };
+        let h = if self.window_height.is_finite() {
+            self.window_height.clamp(320.0, 2160.0)
+        } else {
+            default_window_height()
+        };
+        [w, h]
+    }
     /// Retorna se uma determinada extensão está marcada como ignorada nas preferências.
     pub fn is_extension_ignored(&self, ext: &str) -> bool {
         let clean = crate::system::assoc::normalize_extension(ext);
@@ -695,6 +727,8 @@ mod tests {
             ignored_default_extensions: Vec::new(),
             updates: UpdateConfig::default(),
             language: crate::system::i18n::AppLanguage::System,
+            window_width: 1200.0,
+            window_height: 800.0,
             is_future_version: false,
         };
 
@@ -727,6 +761,8 @@ mod tests {
             ignored_default_extensions: Vec::new(),
             updates: UpdateConfig::default(),
             language: crate::system::i18n::AppLanguage::System,
+            window_width: 1200.0,
+            window_height: 800.0,
             is_future_version: false,
         };
 
@@ -1101,6 +1137,8 @@ mod tests {
                 ignored_default_extensions: Vec::new(),
                 updates: UpdateConfig::default(),
                 language: crate::system::i18n::AppLanguage::System,
+                window_width: 1200.0,
+                window_height: 800.0,
                 is_future_version: false,
             };
             writer.schedule_save(s);
@@ -1169,5 +1207,19 @@ mod tests {
         assert_eq!(reloaded.association_prompt_version, 1);
 
         let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_sanitized_window_size_clamps_invalid_bounds() {
+        let mut settings = AppSettings::default();
+        assert_eq!(settings.sanitized_window_size(), [1200.0, 800.0]);
+
+        settings.window_width = 100.0;
+        settings.window_height = 9999.0;
+        assert_eq!(settings.sanitized_window_size(), [420.0, 2160.0]);
+
+        settings.window_width = f32::NAN;
+        settings.window_height = f32::INFINITY;
+        assert_eq!(settings.sanitized_window_size(), [1200.0, 800.0]);
     }
 }

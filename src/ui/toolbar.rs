@@ -206,7 +206,7 @@ fn render_toolbar_contents(
             let zoom_tooltip = format!(
                 "{}\n{}: {} · {}: {}",
                 tr.zoom_current_tooltip,
-                tr.status_error_label,
+                tr.interpolation_menu,
                 app.interpolation.short_label(),
                 tr.background,
                 app.background.localized_label(&tr),
@@ -247,7 +247,7 @@ fn render_toolbar_contents(
             let zoom_tooltip = format!(
                 "{}\n{}: {} · {}: {}",
                 tr.zoom_current_tooltip,
-                tr.status_error_label,
+                tr.interpolation_menu,
                 app.interpolation.short_label(),
                 tr.background,
                 app.background.localized_label(&tr),

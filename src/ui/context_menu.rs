@@ -179,6 +179,10 @@ pub fn render_context_menu(app: &mut VisorApp, ui: &mut egui::Ui, target_path: O
             app.want_open = true;
             ui.close();
         }
+        if render_menu_item(ui, tr.paste_image, Some("Ctrl+V"), true, false).clicked() {
+            app.paste_from_clipboard(ui.ctx());
+            ui.close();
+        }
         if render_menu_item(ui, tr.formats_catalog, None, true, false).clicked() {
             app.show_formats = true;
             ui.close();
@@ -200,8 +204,18 @@ pub fn render_context_menu(app: &mut VisorApp, ui: &mut egui::Ui, target_path: O
         ui.close();
     }
 
+    if render_menu_item(ui, tr.paste_image, Some("Ctrl+V"), true, false).clicked() {
+        app.paste_from_clipboard(ui.ctx());
+        ui.close();
+    }
+
     if render_menu_item(ui, tr.copy_path, None, has_target_file, false).clicked() {
         app.copy_path(ui.ctx(), effective_path.as_deref());
+        ui.close();
+    }
+
+    if render_menu_item(ui, tr.reload_image, Some("F5"), has_target_file, false).clicked() {
+        app.reload_current();
         ui.close();
     }
 
@@ -225,6 +239,16 @@ pub fn render_context_menu(app: &mut VisorApp, ui: &mut egui::Ui, target_path: O
 
     if render_menu_item(ui, tr.rotate_ccw, Some("Shift+R"), has_picture, false).clicked() {
         app.rotate(ui.ctx(), false);
+        ui.close();
+    }
+
+    if render_menu_item(ui, tr.flip_horizontal, Some("H"), has_picture, false).clicked() {
+        app.flip(ui.ctx(), true);
+        ui.close();
+    }
+
+    if render_menu_item(ui, tr.flip_vertical, Some("V"), has_picture, false).clicked() {
+        app.flip(ui.ctx(), false);
         ui.close();
     }
 
