@@ -520,12 +520,12 @@ fn pcx24(width: u32, height: u32, rgb: [u8; 3]) -> Vec<u8> {
     header[66..68].copy_from_slice(&(bpl as u16).to_le_bytes());
     let mut body = Vec::new();
     for _y in 0..height {
-        for channel in 0..3 {
+        for &channel_byte in &rgb {
             let mut left = bpl;
             while left > 0 {
                 let count = left.min(63);
                 body.push(0xC0 | count as u8);
-                body.push(rgb[channel]);
+                body.push(channel_byte);
                 left -= count;
             }
         }

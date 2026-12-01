@@ -95,9 +95,9 @@ pub fn decode_xcf_bytes(bytes: &[u8]) -> Result<Master, String> {
                         let inv_sa = 255 - sa_u;
 
                         let out_a = sa_u + (da * inv_sa) / 255;
-                        if out_a > 0 {
-                            canvas[dst_idx] =
-                                ((sr as u32 * sa_u + dr * da * inv_sa / 255) / out_a) as u8;
+                        if let Some(r_num) = (sr as u32 * sa_u + dr * da * inv_sa / 255).checked_div(out_a)
+                        {
+                            canvas[dst_idx] = r_num as u8;
                             canvas[dst_idx + 1] =
                                 ((sg as u32 * sa_u + dg * da * inv_sa / 255) / out_a) as u8;
                             canvas[dst_idx + 2] =

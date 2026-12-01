@@ -188,7 +188,7 @@ fn generate_and_validate_all_samples() {
     );
     readme.push_str("Cada formato suportado possui exatamente 5 imagens reais, estruturalmente válidas, com dimensões variadas e decodificáveis pelo VISOR.\n\n");
     readme.push_str("## Resumo Estatístico\n\n");
-    readme.push_str(&format!("- **Total de formatos suportados:** 31\n"));
+    readme.push_str("- **Total de formatos suportados:** 31\n");
     readme.push_str(&format!(
         "- **Total de imagens de teste:** {}\n",
         records.len()
@@ -327,7 +327,7 @@ fn generate_bmp(base: &Path, records: &mut Vec<SampleRecord>) {
 fn generate_dib(base: &Path, records: &mut Vec<SampleRecord>) {
     let dir = base.join("DIB");
     fs::create_dir_all(&dir).unwrap();
-    let configs = [
+    let configs: [(&str, i32, i32, bool, u16); 5] = [
         ("sample-01-24bit.dib", 32, 32, false, 24),
         ("sample-02-32bit.dib", 48, 48, false, 32),
         ("sample-03-topdown.dib", 40, 40, true, 24),
@@ -337,12 +337,12 @@ fn generate_dib(base: &Path, records: &mut Vec<SampleRecord>) {
     for (name, w, h, topdown, bpp) in configs {
         let p = dir.join(name);
         let mut out = vec![0u8; 40];
-        let height_signed = if topdown { -(h as i32) } else { h as i32 };
+        let height_signed: i32 = if topdown { -h } else { h };
         out[0..4].copy_from_slice(&40u32.to_le_bytes()); // biSize
-        out[4..8].copy_from_slice(&(w as i32).to_le_bytes()); // biWidth
+        out[4..8].copy_from_slice(&w.to_le_bytes()); // biWidth
         out[8..12].copy_from_slice(&height_signed.to_le_bytes()); // biHeight
         out[12..14].copy_from_slice(&1u16.to_le_bytes()); // biPlanes
-        out[14..16].copy_from_slice(&(bpp as u16).to_le_bytes()); // biBitCount
+        out[14..16].copy_from_slice(&bpp.to_le_bytes()); // biBitCount
         out[16..20].copy_from_slice(&0u32.to_le_bytes()); // biCompression = BI_RGB
 
         let channels = (bpp / 8) as usize;
@@ -602,8 +602,8 @@ fn generate_ani(base: &Path, records: &mut Vec<SampleRecord>) {
         anih_data[0..4].copy_from_slice(&36u32.to_le_bytes()); // cbSize
         anih_data[4..8].copy_from_slice(&(frames_count as u32).to_le_bytes()); // nFrames
         anih_data[8..12].copy_from_slice(&(frames_count as u32).to_le_bytes()); // nSteps
-        anih_data[12..16].copy_from_slice(&(w as u32).to_le_bytes()); // cx
-        anih_data[16..20].copy_from_slice(&(h as u32).to_le_bytes()); // cy
+        anih_data[12..16].copy_from_slice(&w.to_le_bytes()); // cx
+        anih_data[16..20].copy_from_slice(&h.to_le_bytes()); // cy
         anih_data[20..24].copy_from_slice(&32u32.to_le_bytes()); // cBitCount
         anih_data[24..28].copy_from_slice(&1u32.to_le_bytes()); // cPlanes
         anih_data[28..32].copy_from_slice(&10u32.to_le_bytes()); // jifRate
@@ -877,8 +877,8 @@ fn generate_farbfeld(base: &Path, records: &mut Vec<SampleRecord>) {
         let p = dir.join(name);
         let mut out = Vec::new();
         out.extend_from_slice(b"farbfeld");
-        out.extend_from_slice(&(w as u32).to_be_bytes());
-        out.extend_from_slice(&(h as u32).to_be_bytes());
+        out.extend_from_slice(&w.to_be_bytes());
+        out.extend_from_slice(&h.to_be_bytes());
         for y in 0..h {
             for x in 0..w {
                 let off = ((x * y) % 0x1000) as u16;
@@ -907,13 +907,13 @@ fn find_cargo_crate_dir(crate_prefix: &str) -> Option<PathBuf> {
     let src_dir = home.join("registry").join("src");
     if let Ok(entries) = fs::read_dir(src_dir) {
         for entry in entries.flatten() {
-            if entry.file_type().map(|t| t.is_dir()).unwrap_or(false) {
-                if let Ok(crate_entries) = fs::read_dir(entry.path()) {
-                    for c_entry in crate_entries.flatten() {
-                        let name = c_entry.file_name();
-                        if name.to_string_lossy().starts_with(crate_prefix) {
-                            return Some(c_entry.path());
-                        }
+            if entry.file_type().map(|t| t.is_dir()).unwrap_or(false)
+                && let Ok(crate_entries) = fs::read_dir(entry.path())
+            {
+                for c_entry in crate_entries.flatten() {
+                    let name = c_entry.file_name();
+                    if name.to_string_lossy().starts_with(crate_prefix) {
+                        return Some(c_entry.path());
                     }
                 }
             }
@@ -1168,12 +1168,12 @@ fn generate_pcx(base: &Path, records: &mut Vec<SampleRecord>) {
         header[66..68].copy_from_slice(&(bpl as u16).to_le_bytes());
         let mut body = Vec::new();
         for _y in 0..height {
-            for channel in 0..3 {
+            for &channel_byte in &rgb {
                 let mut left = bpl;
                 while left > 0 {
                     let count = left.min(63);
                     body.push(0xC0 | count as u8);
-                    body.push(rgb[channel]);
+                    body.push(channel_byte);
                     left -= count;
                 }
             }
@@ -1299,7 +1299,7 @@ fn generate_wbmp(base: &Path, records: &mut Vec<SampleRecord>) {
     ];
     for (name, w, h) in configs {
         let p = dir.join(name);
-        let row_bytes = (w as usize + 7) / 8;
+        let row_bytes = (w as usize).div_ceil(8);
         let mut out = vec![0, 0]; // type 0, fixheader 0
         // varint width e height
         out.push(w as u8);

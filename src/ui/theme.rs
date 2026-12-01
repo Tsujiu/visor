@@ -221,6 +221,34 @@ impl Default for ThemePalette {
 // =============================================================================
 
 /// Injeta a paleta do Design System nas propriedades visuais globais do `egui::Context`.
+static CJK_FALLBACK_FONT: std::sync::OnceLock<Option<std::sync::Arc<egui::FontData>>> =
+    std::sync::OnceLock::new();
+
+/// Resolve o caminho da fonte CJK de fallback respeitando `%WINDIR%` / `%SystemRoot%`.
+pub fn resolve_cjk_fallback_font_path() -> std::path::PathBuf {
+    let win_root = std::env::var_os("WINDIR")
+        .or_else(|| std::env::var_os("SystemRoot"))
+        .filter(|v| !v.is_empty())
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from(r"C:\Windows"));
+    win_root.join("Fonts").join("msyh.ttc")
+}
+
+fn cached_cjk_fallback_font() -> Option<std::sync::Arc<egui::FontData>> {
+    CJK_FALLBACK_FONT
+        .get_or_init(|| {
+            let yahei_path = resolve_cjk_fallback_font_path();
+            if yahei_path.is_file() {
+                std::fs::read(yahei_path)
+                    .ok()
+                    .map(|bytes| std::sync::Arc::new(egui::FontData::from_owned(bytes)))
+            } else {
+                None
+            }
+        })
+        .clone()
+}
+
 pub fn configure_visor_theme(ctx: &egui::Context, palette: &ThemePalette) {
     ctx.set_theme(if palette.is_dark {
         egui::Theme::Dark
@@ -228,23 +256,18 @@ pub fn configure_visor_theme(ctx: &egui::Context, palette: &ThemePalette) {
         egui::Theme::Light
     });
 
-    // Injeta fonte fallback para CJK (chinês simplificado, japonês) se disponível no Windows
-    let yahei_path = std::path::Path::new(r"C:\Windows\Fonts\msyh.ttc");
-    if yahei_path.is_file()
-        && let Ok(font_bytes) = std::fs::read(yahei_path) {
-            let mut fonts = egui::FontDefinitions::default();
-            fonts.font_data.insert(
-                "ms_yahei".to_owned(),
-                std::sync::Arc::new(egui::FontData::from_owned(font_bytes)),
-            );
-            if let Some(prop) = fonts.families.get_mut(&egui::FontFamily::Proportional) {
-                prop.push("ms_yahei".to_owned());
-            }
-            if let Some(mono) = fonts.families.get_mut(&egui::FontFamily::Monospace) {
-                mono.push("ms_yahei".to_owned());
-            }
-            ctx.set_fonts(fonts);
+    // Injeta fonte fallback para CJK (chinês simplificado, japonês) se disponível no Windows (em cache)
+    if let Some(font_data) = cached_cjk_fallback_font() {
+        let mut fonts = egui::FontDefinitions::default();
+        fonts.font_data.insert("ms_yahei".to_owned(), font_data);
+        if let Some(prop) = fonts.families.get_mut(&egui::FontFamily::Proportional) {
+            prop.push("ms_yahei".to_owned());
         }
+        if let Some(mono) = fonts.families.get_mut(&egui::FontFamily::Monospace) {
+            mono.push("ms_yahei".to_owned());
+        }
+        ctx.set_fonts(fonts);
+    }
 
     ctx.all_styles_mut(|style| {
         // Paddings e espaçamentos globais
@@ -374,12 +397,28 @@ mod tests {
 
     #[test]
     fn test_spacing_metrics_scale() {
-        assert!(ThemeSpacing::XXS < ThemeSpacing::XS);
-        assert!(ThemeSpacing::XS < ThemeSpacing::SM);
-        assert!(ThemeSpacing::SM < ThemeSpacing::MD);
-        assert!(ThemeSpacing::MD < ThemeSpacing::LG);
-        assert!(ThemeSpacing::LG < ThemeSpacing::XL);
-        assert!(ThemeSpacing::XL < ThemeSpacing::XXL);
+        let scale = [
+            ThemeSpacing::XXS,
+            ThemeSpacing::XS,
+            ThemeSpacing::SM,
+            ThemeSpacing::MD,
+            ThemeSpacing::LG,
+            ThemeSpacing::XL,
+            ThemeSpacing::XXL,
+        ];
+        assert!(scale.windows(2).all(|pair| pair[0] < pair[1]));
+    }
+
+    #[test]
+    fn test_resolve_cjk_fallback_font_path_ends_with_msyh() {
+        let path = resolve_cjk_fallback_font_path();
+        assert_eq!(path.file_name().and_then(|s| s.to_str()), Some("msyh.ttc"));
+        assert_eq!(
+            path.parent()
+                .and_then(|p| p.file_name())
+                .and_then(|s| s.to_str()),
+            Some("Fonts")
+        );
     }
 
     #[test]

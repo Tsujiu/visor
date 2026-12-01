@@ -435,8 +435,10 @@ mod tests {
         let mut filmstrip_height = 0.0;
 
         let screen_rect = Rect::from_min_size(Pos2::ZERO, Vec2::new(800.0, 600.0));
-        let mut raw_input = egui::RawInput::default();
-        raw_input.screen_rect = Some(screen_rect);
+        let raw_input = egui::RawInput {
+            screen_rect: Some(screen_rect),
+            ..Default::default()
+        };
 
         let mut output = ctx.run_ui(raw_input, |ui| {
             let film_h = if ui.available_width() < 480.0 {

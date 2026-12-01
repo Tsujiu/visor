@@ -316,6 +316,7 @@ pub struct VisorApp {
     pub is_checking_associations: bool,
     pub was_settings_opened_for_assoc: bool,
     pub was_window_focused: bool,
+    pub dark_titlebar_applied: bool,
     pub settings: crate::system::config::AppSettings,
     pub settings_writer: Option<crate::system::config::SettingsWriter>,
     pub wheel_nav_accumulator: f32,
@@ -347,6 +348,18 @@ impl VisorApp {
     #[inline]
     pub fn tr(&self) -> &'static crate::system::i18n::I18nStrings {
         crate::system::i18n::strings(self.settings.language)
+    }
+
+    /// Indica se qualquer janela modal ou auxiliar está aberta sobre o canvas principal.
+    #[inline]
+    pub fn has_open_modal(&self) -> bool {
+        self.show_formats
+            || self.show_batch
+            || self.show_settings
+            || self.show_support
+            || self.show_color_picker
+            || self.updater.show_update_window
+            || self.updater.show_whats_new_window
     }
 }
 

@@ -887,14 +887,17 @@ mod tests {
             ToolbarTier::Compact,
             ToolbarTier::Minimal,
         ];
-        for tier in tiers {
-            match tier {
-                ToolbarTier::Full => assert!(true),
-                ToolbarTier::Medium => assert!(true),
-                ToolbarTier::Compact => assert!(true),
-                ToolbarTier::Minimal => assert!(true),
-            }
-        }
+        let unique_count = tiers
+            .iter()
+            .map(|tier| match tier {
+                ToolbarTier::Full => 0u8,
+                ToolbarTier::Medium => 1,
+                ToolbarTier::Compact => 2,
+                ToolbarTier::Minimal => 3,
+            })
+            .collect::<std::collections::HashSet<_>>()
+            .len();
+        assert_eq!(unique_count, tiers.len());
     }
 
     #[test]

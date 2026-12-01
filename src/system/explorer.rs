@@ -4,6 +4,7 @@
 //! Utiliza preferencialmente as APIs nativas do Shell do Windows:
 //! 1. `SHOpenFolderAndSelectItems`: reutiliza janelas abertas do Explorer e destaca o item desejado.
 //! 2. `SHOpenWithDialog`: apresenta o diálogo nativo do Windows para escolher o aplicativo para abrir o arquivo.
+//!
 //! Ambos são executados sob contexto COM STA devidamente inicializado e possuem fallbacks transparentes.
 
 #![allow(dead_code)]
@@ -20,6 +21,7 @@ pub const OAIF_FORCE_REGISTRATION: u32 = 0x00000008;
 pub const OAIF_HIDE_REGISTRATION: u32 = 0x00000020;
 
 #[repr(C)]
+#[allow(clippy::upper_case_acronyms)]
 pub struct OPENASINFO {
     pub pcsz_file: *const u16,
     pub pcsz_class: *const u16,
@@ -48,6 +50,67 @@ unsafe extern "system" {
         lpdirectory: *const u16,
         nshowcmd: i32,
     ) -> isize;
+}
+
+const DWMWA_USE_IMMERSIVE_DARK_MODE: u32 = 20;
+const DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1: u32 = 19;
+
+#[link(name = "dwmapi")]
+unsafe extern "system" {
+    fn DwmSetWindowAttribute(
+        hwnd: *mut c_void,
+        dw_attribute: u32,
+        pv_attribute: *const c_void,
+        cb_attribute: u32,
+    ) -> i32;
+}
+
+#[link(name = "user32")]
+unsafe extern "system" {
+    fn GetActiveWindow() -> *mut c_void;
+    fn GetForegroundWindow() -> *mut c_void;
+    fn GetWindowThreadProcessId(hwnd: *mut c_void, lpdw_process_id: *mut u32) -> u32;
+}
+
+/// Aplica o tema escuro nativo (Windows 10/11) à barra de título do HWND informado,
+/// verificando se a janela realmente pertence ao processo atual.
+pub fn apply_dark_titlebar_to_hwnd(hwnd: *mut c_void) -> bool {
+    if hwnd.is_null() {
+        return false;
+    }
+
+    let mut pid: u32 = 0;
+    unsafe {
+        GetWindowThreadProcessId(hwnd, &mut pid);
+    }
+    if pid != std::process::id() {
+        return false;
+    }
+
+    let enabled: i32 = 1;
+    let pv = (&enabled as *const i32).cast::<c_void>();
+    let size = std::mem::size_of::<i32>() as u32;
+
+    let hr = unsafe { DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, pv, size) };
+    if hr >= 0 {
+        return true;
+    }
+
+    let hr_legacy = unsafe {
+        DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1, pv, size)
+    };
+    hr_legacy >= 0
+}
+
+/// Tenta aplicar a barra de título escura à janela ativa/em foco do processo VISOR.
+pub fn try_apply_dark_titlebar_current_process() -> bool {
+    let active = unsafe { GetActiveWindow() };
+    if apply_dark_titlebar_to_hwnd(active) {
+        return true;
+    }
+
+    let foreground = unsafe { GetForegroundWindow() };
+    apply_dark_titlebar_to_hwnd(foreground)
 }
 
 /// Guard RAII para inicialização e finalização COM STA garantida na thread executora.
@@ -269,5 +332,10 @@ mod tests {
                 let _guard2 = ScopedComSta::enter();
             }
         }
+    }
+
+    #[test]
+    fn test_apply_dark_titlebar_rejects_null_hwnd() {
+        assert!(!apply_dark_titlebar_to_hwnd(ptr::null_mut()));
     }
 }

@@ -2,6 +2,21 @@
 
 Todas as alterações notáveis neste projeto serão documentadas neste arquivo.
 
+## [1.0.3] - 2026-11-30
+
+### Adicionado
+- Suporte nativo à barra de título escura do Windows 10/11 (`DwmSetWindowAttribute` / `DWMWA_USE_IMMERSIVE_DARK_MODE`) alinhada ao tema visual do VISOR.
+- Novos testes automatizados cobrindo isolamento de atalhos com modais abertos, persistência de `ETag`, cancelamento de download e resolução dinâmica de fonte CJK.
+
+### Modificado
+- Resolução dinâmica do caminho de fonte fallback CJK (`msyh.ttc`) via `%WINDIR%` / `%SystemRoot%` com cache em memória (`OnceLock`), evitando leituras repetidas em disco.
+- Otimização de uso de memória em canal de escrita assíncrona de configurações (`Box<AppSettings>`) e eliminação integral de avisos do Clippy em todos os alvos.
+
+### Corrigido
+- Isolamento rigoroso de atalhos de teclado, zoom (`+`/`-`) e botões extras do mouse quando qualquer modal ou campo de texto estiver ativo.
+- Persistência correta do cabeçalho HTTP `ETag` nas respostas de verificação de atualização para economizar requisições via `304 Not Modified`.
+- Preservação fiel do estado `Cancelado` ao interromper manualmente o download de pacotes no Update Center, além de limpeza automática de cache de versão pendente já instalada.
+
 ## [1.0.2] - 2026-11-27
 
 ### Adicionado
