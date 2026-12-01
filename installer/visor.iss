@@ -3,7 +3,7 @@
 ; ==============================================================================
 
 #define MyAppName "VISOR"
-#define MyAppVersion "1.0.3"
+#define MyAppVersion "1.0.4"
 #define MyAppPublisher "Tsujiu"
 #define MyAppURL "https://github.com/Tsujiu/visor"
 #define MyAppExeName "visor.exe"
@@ -140,13 +140,15 @@ Filename: "{app}\{#MyAppExeName}"; Description: "{cm:RunProgram}"; Flags: postin
 // Remocao seletiva de registros exclusivos do VISOR sem afetar outros aplicativos nem configuracoes pessoais
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
-  Exts: array[0..96] of String;
+  Exts: array[0..99] of String;
   I: Integer;
 begin
   if CurUninstallStep = usUninstall then
   begin
-    // 1. Remover ProgID proprio
+    // 1. Remover ProgID proprio e entrada Applications
     RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\Classes\Visor.Image');
+    RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\Classes\Applications\visor.exe');
+    RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\App Paths\visor.exe');
 
     // 2. Remover capacidades proprias
     RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\Visor');
@@ -175,9 +177,9 @@ begin
     Exts[80] := 'sr2'; Exts[81] := 'raf'; Exts[82] := 'orf'; Exts[83] := 'rw2'; Exts[84] := 'pef';
     Exts[85] := '3fr'; Exts[86] := 'iiq'; Exts[87] := 'erf'; Exts[88] := 'kdc'; Exts[89] := 'dcr';
     Exts[90] := 'mos'; Exts[91] := 'mrw'; Exts[92] := 'x3f'; Exts[93] := 'bay'; Exts[94] := 'cap';
-    Exts[95] := 'cr3'; Exts[96] := 'srw';
+    Exts[95] := 'cr3'; Exts[96] := 'srw'; Exts[97] := 'heic'; Exts[98] := 'heif'; Exts[99] := 'hif';
 
-    for I := 0 to 96 do
+    for I := 0 to 99 do
     begin
       RegDeleteValue(HKEY_CURRENT_USER, 'Software\Classes\.' + Exts[I] + '\OpenWithProgids', 'Visor.Image');
     end;

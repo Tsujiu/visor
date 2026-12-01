@@ -11,7 +11,10 @@
 use std::ptr;
 use std::time::Duration;
 
+pub const CF_DIB: u32 = 8;
+pub const CF_HDROP: u32 = 15;
 pub const CF_DIBV5: u32 = 17;
+pub const BI_RGB: u32 = 0;
 pub const BI_BITFIELDS: u32 = 3;
 pub const LCS_SRGB: u32 = 0x73524742; // 'sRGB'
 pub const LCS_GM_IMAGES: u32 = 4;
@@ -92,6 +95,8 @@ unsafe extern "system" {
     fn OpenClipboard(hWndNewOwner: HWND) -> BOOL;
     fn CloseClipboard() -> BOOL;
     fn EmptyClipboard() -> BOOL;
+    fn IsClipboardFormatAvailable(format: u32) -> BOOL;
+    fn GetClipboardData(uFormat: u32) -> HANDLE;
     fn SetClipboardData(uFormat: u32, hMem: HANDLE) -> HANDLE;
     fn RegisterClipboardFormatW(lpszFormat: *const u16) -> u32;
     fn GetActiveWindow() -> HWND;
@@ -105,6 +110,12 @@ unsafe extern "system" {
     fn GlobalLock(hMem: HGLOBAL) -> *mut std::ffi::c_void;
     fn GlobalUnlock(hMem: HGLOBAL) -> BOOL;
     fn GlobalFree(hMem: HGLOBAL) -> HGLOBAL;
+    fn GlobalSize(hMem: HGLOBAL) -> usize;
+}
+
+#[link(name = "shell32")]
+unsafe extern "system" {
+    fn DragQueryFileW(hDrop: HANDLE, iFile: u32, lpszFile: *mut u16, cch: u32) -> u32;
 }
 
 /// Guard RAII para fechamento garantido do clipboard do Windows.
@@ -392,6 +403,287 @@ pub fn publish_to_clipboard(
             "não foi possível publicar os dados na área de transferência".to_owned(),
         ),
     }
+}
+
+/// Resultado da leitura da área de transferência ao colar (`Ctrl+V`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ClipboardReadResult {
+    /// Bytes crus PNG lidos do formato registrado `"PNG"`.
+    Png(Vec<u8>),
+    /// Pixels RGBA8 straight-alpha decodificados de `CF_DIBV5` ou `CF_DIB`.
+    Rgba {
+        width: u32,
+        height: u32,
+        pixels: Vec<u8>,
+    },
+    /// Caminhos de arquivos copiados no Explorador (`CF_HDROP`).
+    Files(Vec<std::path::PathBuf>),
+    /// Nenhum formato de imagem ou arquivo reconhecido na área de transferência.
+    Empty,
+    /// Erro ao acessar ou decodificar o clipboard.
+    Failed(String),
+}
+
+fn read_u16_le(bytes: &[u8], off: usize) -> Option<u16> {
+    Some(u16::from_le_bytes(bytes.get(off..off + 2)?.try_into().ok()?))
+}
+
+fn read_u32_le(bytes: &[u8], off: usize) -> Option<u32> {
+    Some(u32::from_le_bytes(bytes.get(off..off + 4)?.try_into().ok()?))
+}
+
+fn read_i32_le(bytes: &[u8], off: usize) -> Option<i32> {
+    Some(i32::from_le_bytes(bytes.get(off..off + 4)?.try_into().ok()?))
+}
+
+fn extract_channel_shift(mask: u32, value: u32) -> u8 {
+    if mask == 0 {
+        return 0;
+    }
+    let shift = mask.trailing_zeros();
+    let ones = (mask >> shift).count_ones();
+    let raw = (value & mask) >> shift;
+    if ones == 8 {
+        raw as u8
+    } else if ones == 0 {
+        0
+    } else {
+        let max_val = (1u32 << ones) - 1;
+        ((raw * 255 + max_val / 2) / max_val).min(255) as u8
+    }
+}
+
+/// Decodifica um buffer DIB/DIBV5 de área de transferência para RGBA8 straight-alpha.
+pub fn decode_dib_clipboard_bytes(bytes: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
+    const MAX_CLIP_BYTES: usize = 256 * 1024 * 1024;
+    if bytes.len() < 40 {
+        return Err("cabeçalho DIB incompleto".to_owned());
+    }
+    let header_size = read_u32_le(bytes, 0).unwrap_or(0) as usize;
+    if header_size < 40 || header_size > bytes.len() {
+        return Err("tamanho de cabeçalho DIB inválido".to_owned());
+    }
+    let raw_w = read_i32_le(bytes, 4).ok_or_else(|| "largura DIB ausente".to_owned())?;
+    let raw_h = read_i32_le(bytes, 8).ok_or_else(|| "altura DIB ausente".to_owned())?;
+    if raw_w <= 0 || raw_h == 0 {
+        return Err("dimensões DIB inválidas".to_owned());
+    }
+    let width = raw_w as u32;
+    let top_down = raw_h < 0;
+    let height = raw_h.unsigned_abs();
+    if width > 16_384 || height > 16_384 {
+        return Err("imagem da área de transferência excede limite de 16384 px".to_owned());
+    }
+
+    let bit_count = read_u16_le(bytes, 14).ok_or_else(|| "bit_count DIB ausente".to_owned())?;
+    let compression = read_u32_le(bytes, 16).unwrap_or(BI_RGB);
+    let clr_used = read_u32_le(bytes, 32).unwrap_or(0) as usize;
+
+    let (pixel_offset, r_mask, g_mask, b_mask, a_mask, premultiplied) = match (bit_count, compression)
+    {
+        (32, BI_RGB) => {
+            let offset = header_size + clr_used.saturating_mul(4);
+            (offset, 0x00FF_0000u32, 0x0000_FF00u32, 0x0000_00FFu32, 0xFF00_0000u32, false)
+        }
+        (32, BI_BITFIELDS) => {
+            if header_size >= 56 {
+                let rm = read_u32_le(bytes, 40).unwrap_or(0x00FF_0000);
+                let gm = read_u32_le(bytes, 44).unwrap_or(0x0000_FF00);
+                let bm = read_u32_le(bytes, 48).unwrap_or(0x0000_00FF);
+                let am = read_u32_le(bytes, 52).unwrap_or(0);
+                (header_size, rm, gm, bm, am, header_size >= 124 && am == 0xFF00_0000)
+            } else if bytes.len() >= header_size + 12 {
+                let rm = read_u32_le(bytes, header_size).unwrap_or(0x00FF_0000);
+                let gm = read_u32_le(bytes, header_size + 4).unwrap_or(0x0000_FF00);
+                let bm = read_u32_le(bytes, header_size + 8).unwrap_or(0x0000_00FF);
+                (header_size + 12, rm, gm, bm, 0, false)
+            } else {
+                return Err("máscaras BI_BITFIELDS ausentes no DIB".to_owned());
+            }
+        }
+        (24, BI_RGB) => {
+            let offset = header_size + clr_used.saturating_mul(4);
+            (offset, 0, 0, 0, 0, false)
+        }
+        _ => {
+            return Err(format!(
+                "formato DIB {bit_count}bpp (compressão {compression}) não suportado na colagem"
+            ));
+        }
+    };
+
+    let total_rgba = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|p| p.checked_mul(4))
+        .ok_or_else(|| "estouro de buffer ao decodificar DIB".to_owned())?;
+    if total_rgba > MAX_CLIP_BYTES {
+        return Err("imagem da área de transferência grande demais".to_owned());
+    }
+
+    let pixel_data = bytes
+        .get(pixel_offset..)
+        .ok_or_else(|| "dados de pixels DIB ausentes".to_owned())?;
+
+    let mut out = vec![0u8; total_rgba];
+    if bit_count == 24 {
+        let src_stride = (width as usize * 3 + 3) & !3;
+        let needed = src_stride
+            .checked_mul(height as usize)
+            .ok_or_else(|| "estouro de stride DIB".to_owned())?;
+        if pixel_data.len() < needed {
+            return Err("buffer de pixels DIB 24bpp truncado".to_owned());
+        }
+        for y in 0..height as usize {
+            let src_y = if top_down { y } else { height as usize - 1 - y };
+            let src_row = &pixel_data[src_y * src_stride..src_y * src_stride + width as usize * 3];
+            let dst_row = &mut out[y * width as usize * 4..(y + 1) * width as usize * 4];
+            for x in 0..width as usize {
+                dst_row[x * 4] = src_row[x * 3 + 2];
+                dst_row[x * 4 + 1] = src_row[x * 3 + 1];
+                dst_row[x * 4 + 2] = src_row[x * 3];
+                dst_row[x * 4 + 3] = 255;
+            }
+        }
+        return Ok((width, height, out));
+    }
+
+    let src_stride = width as usize * 4;
+    let needed = src_stride
+        .checked_mul(height as usize)
+        .ok_or_else(|| "estouro de stride DIB".to_owned())?;
+    if pixel_data.len() < needed {
+        return Err("buffer de pixels DIB 32bpp truncado".to_owned());
+    }
+
+    // Muitos apps escrevem BI_RGB 32bpp com byte alfa 0 em toda a imagem (BGRX).
+    let mut any_nonzero_alpha = false;
+    for y in 0..height as usize {
+        let src_y = if top_down { y } else { height as usize - 1 - y };
+        let src_row = &pixel_data[src_y * src_stride..(src_y + 1) * src_stride];
+        let dst_row = &mut out[y * src_stride..(y + 1) * src_stride];
+        for x in 0..width as usize {
+            let px = u32::from_le_bytes([
+                src_row[x * 4],
+                src_row[x * 4 + 1],
+                src_row[x * 4 + 2],
+                src_row[x * 4 + 3],
+            ]);
+            let mut r = extract_channel_shift(r_mask, px);
+            let mut g = extract_channel_shift(g_mask, px);
+            let mut b = extract_channel_shift(b_mask, px);
+            let a = if a_mask != 0 {
+                let raw_a = extract_channel_shift(a_mask, px);
+                if raw_a != 0 {
+                    any_nonzero_alpha = true;
+                }
+                if premultiplied && raw_a > 0 && raw_a < 255 {
+                    let av = u32::from(raw_a);
+                    r = ((u32::from(r) * 255 + av / 2) / av).min(255) as u8;
+                    g = ((u32::from(g) * 255 + av / 2) / av).min(255) as u8;
+                    b = ((u32::from(b) * 255 + av / 2) / av).min(255) as u8;
+                }
+                raw_a
+            } else {
+                any_nonzero_alpha = true;
+                255
+            };
+            dst_row[x * 4] = r;
+            dst_row[x * 4 + 1] = g;
+            dst_row[x * 4 + 2] = b;
+            dst_row[x * 4 + 3] = a;
+        }
+    }
+
+    if compression == BI_RGB && !any_nonzero_alpha {
+        for px in out.as_chunks_mut::<4>().0 {
+            px[3] = 255;
+        }
+    }
+
+    Ok((width, height, out))
+}
+
+unsafe fn copy_hglobal_bytes(hmem: HANDLE, max_bytes: usize) -> Option<Vec<u8>> {
+    if hmem.is_null() {
+        return None;
+    }
+    let size = unsafe { GlobalSize(hmem) };
+    if size == 0 || size > max_bytes {
+        return None;
+    }
+    let ptr = unsafe { GlobalLock(hmem) };
+    if ptr.is_null() {
+        return None;
+    }
+    let mut out = vec![0u8; size];
+    unsafe {
+        ptr::copy_nonoverlapping(ptr as *const u8, out.as_mut_ptr(), size);
+        GlobalUnlock(hmem);
+    }
+    Some(out)
+}
+
+/// Lê uma imagem (PNG, DIBV5, DIB) ou lista de arquivos (`CF_HDROP`) da área de transferência do Windows.
+pub fn read_clipboard_image(hwnd: HWND) -> ClipboardReadResult {
+    const MAX_READ_BYTES: usize = 128 * 1024 * 1024;
+    if hwnd.is_null() {
+        return ClipboardReadResult::Failed("handle de janela inválido".to_owned());
+    }
+    let _guard = match open_clipboard_with_retry(hwnd, 5, Duration::from_millis(10)) {
+        Ok(g) => g,
+        Err(err) => return ClipboardReadResult::Failed(err),
+    };
+
+    let png_fmt = get_png_clipboard_format();
+    if png_fmt != 0 && unsafe { IsClipboardFormatAvailable(png_fmt) } != 0 {
+        let hmem = unsafe { GetClipboardData(png_fmt) };
+        if let Some(bytes) = unsafe { copy_hglobal_bytes(hmem, MAX_READ_BYTES) } {
+            return ClipboardReadResult::Png(bytes);
+        }
+    }
+
+    for fmt in [CF_DIBV5, CF_DIB] {
+        if unsafe { IsClipboardFormatAvailable(fmt) } != 0 {
+            let hmem = unsafe { GetClipboardData(fmt) };
+            if let Some(bytes) = unsafe { copy_hglobal_bytes(hmem, MAX_READ_BYTES) } {
+                match decode_dib_clipboard_bytes(&bytes) {
+                    Ok((width, height, pixels)) => {
+                        return ClipboardReadResult::Rgba {
+                            width,
+                            height,
+                            pixels,
+                        };
+                    }
+                    Err(err) => return ClipboardReadResult::Failed(err),
+                }
+            }
+        }
+    }
+
+    if unsafe { IsClipboardFormatAvailable(CF_HDROP) } != 0 {
+        let hdrop = unsafe { GetClipboardData(CF_HDROP) };
+        if !hdrop.is_null() {
+            let count = unsafe { DragQueryFileW(hdrop, u32::MAX, ptr::null_mut(), 0) };
+            let mut paths = Vec::new();
+            for i in 0..count.min(256) {
+                let len = unsafe { DragQueryFileW(hdrop, i, ptr::null_mut(), 0) };
+                if len == 0 || len > 32_768 {
+                    continue;
+                }
+                let mut buf = vec![0u16; len as usize + 1];
+                let copied = unsafe { DragQueryFileW(hdrop, i, buf.as_mut_ptr(), len + 1) };
+                if copied > 0 {
+                    let s = String::from_utf16_lossy(&buf[..copied as usize]);
+                    paths.push(std::path::PathBuf::from(s));
+                }
+            }
+            if !paths.is_empty() {
+                return ClipboardReadResult::Files(paths);
+            }
+        }
+    }
+
+    ClipboardReadResult::Empty
 }
 
 #[cfg(test)]
@@ -688,5 +980,41 @@ mod tests {
         // Garante que a instanciação e descarte de ClipboardGuard executa sem pânico
         let guard = ClipboardGuard;
         drop(guard);
+    }
+
+    #[test]
+    fn test_dibv5_roundtrip_and_24bit_decode() {
+        let pixels = vec![
+            255, 0, 0, 255, // Vermelho opaco
+            0, 255, 0, 128, // Verde semitransparente
+            0, 0, 255, 0,   // Transparente
+            200, 100, 50, 255,
+        ];
+        let dib = prepare_dibv5(&pixels, 2, 2).unwrap();
+        let (w, h, decoded) = decode_dib_clipboard_bytes(&dib).unwrap();
+        assert_eq!((w, h), (2, 2));
+        assert_eq!(&decoded[0..4], &[255, 0, 0, 255]);
+        assert!((decoded[5] as i16 - 255).abs() <= 2 && (decoded[7] as i16 - 128).abs() <= 1);
+        assert_eq!(decoded[11], 0);
+        assert_eq!(&decoded[12..16], &[200, 100, 50, 255]);
+
+        // 24-bit BI_RGB bottom-up com padding por linha (largura 1 => stride 4)
+        let mut dib24 = vec![0u8; 40];
+        dib24[0..4].copy_from_slice(&40u32.to_le_bytes());
+        dib24[4..8].copy_from_slice(&1i32.to_le_bytes());
+        dib24[8..12].copy_from_slice(&2i32.to_le_bytes());
+        dib24[12..14].copy_from_slice(&1u16.to_le_bytes());
+        dib24[14..16].copy_from_slice(&24u16.to_le_bytes());
+        dib24.extend_from_slice(&[10, 20, 30, 0]); // linha inferior -> linha 1
+        dib24.extend_from_slice(&[40, 50, 60, 0]); // linha superior -> linha 0
+        let (w2, h2, decoded24) = decode_dib_clipboard_bytes(&dib24).unwrap();
+        assert_eq!((w2, h2), (1, 2));
+        assert_eq!(&decoded24[0..4], &[60, 50, 40, 255]);
+        assert_eq!(&decoded24[4..8], &[30, 20, 10, 255]);
+
+        assert_eq!(
+            read_clipboard_image(std::ptr::null_mut()),
+            ClipboardReadResult::Failed("handle de janela inválido".to_owned())
+        );
     }
 }

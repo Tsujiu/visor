@@ -1,7 +1,7 @@
 //! Raster comum e animações que o crate image já decodifica.
 
 use std::fs::File;
-use std::io::{BufReader, Cursor};
+use std::io::{BufRead, BufReader, Cursor, Seek, SeekFrom};
 use std::path::Path;
 
 use image::codecs::gif::GifDecoder;
@@ -96,8 +96,15 @@ fn decode_still(path: &Path, format: ImageFormat) -> Result<Master, String> {
 
 fn decode_still_inner(path: &Path, format: ImageFormat) -> Result<Master, String> {
     let file = File::open(path).map_err(|err| format!("não abriu o arquivo: {err}"))?;
-    let reader = image::ImageReader::with_format(BufReader::new(file), format);
-    let mut decoder = reader
+    decode_still_from_reader(BufReader::new(file), format)
+}
+
+fn decode_still_from_reader<R: BufRead + Seek>(
+    reader: R,
+    format: ImageFormat,
+) -> Result<Master, String> {
+    let image_reader = image::ImageReader::with_format(reader, format);
+    let mut decoder = image_reader
         .into_decoder()
         .map_err(|err| format!("formato não suportado: {err}"))?;
     decoder
@@ -145,25 +152,33 @@ fn finish_still(
 
 fn decode_png(path: &Path) -> Result<Master, String> {
     let file = File::open(path).map_err(|err| format!("não abriu o arquivo: {err}"))?;
-    let decoder = PngDecoder::new(BufReader::new(file)).map_err(|err| format!("PNG: {err}"))?;
+    let mut reader = BufReader::new(file);
+    let decoder = PngDecoder::new(&mut reader).map_err(|err| format!("PNG: {err}"))?;
     if decoder.is_apng().unwrap_or(false) {
         let (width, height) = decoder.dimensions();
         check_dims(width, height)?;
         let anim = decoder.apng().map_err(|err| format!("APNG: {err}"))?;
         return frames_from(anim, width, height, "png", "RGBA", true);
     }
-    decode_still(path, ImageFormat::Png)
+    reader
+        .seek(SeekFrom::Start(0))
+        .map_err(|err| format!("PNG: {err}"))?;
+    decode_still_from_reader(reader, ImageFormat::Png)
 }
 
 fn decode_webp(path: &Path) -> Result<Master, String> {
     let file = File::open(path).map_err(|err| format!("não abriu o arquivo: {err}"))?;
-    let decoder = WebPDecoder::new(BufReader::new(file)).map_err(|err| format!("WebP: {err}"))?;
+    let mut reader = BufReader::new(file);
+    let decoder = WebPDecoder::new(&mut reader).map_err(|err| format!("WebP: {err}"))?;
     if decoder.has_animation() {
         let (width, height) = decoder.dimensions();
         check_dims(width, height)?;
         return frames_from(decoder, width, height, "webp", "RGBA", true);
     }
-    decode_still(path, ImageFormat::WebP)
+    reader
+        .seek(SeekFrom::Start(0))
+        .map_err(|err| format!("WebP: {err}"))?;
+    decode_still_from_reader(reader, ImageFormat::WebP)
 }
 
 fn decode_gif(path: &Path) -> Result<Master, String> {
@@ -185,9 +200,10 @@ fn frames_from<'a, D>(
 where
     D: AnimationDecoder<'a>,
 {
-    let mut canvas = image::RgbaImage::from_pixel(width, height, image::Rgba([0, 0, 0, 0]));
+    let mut canvas: Option<image::RgbaImage> = None;
     let mut frames = Vec::new();
     let mut notes = Vec::new();
+    let mut used_subrect_fallback = false;
     for frame in decoder.into_frames() {
         if frames.len() == MAX_FRAMES {
             notes.push(format!("animação cortada em {MAX_FRAMES} quadros"));
@@ -195,15 +211,32 @@ where
         }
         let frame = frame.map_err(|err| format!("quadro da animação: {err}"))?;
         let delay = delay_ms(frame.delay());
-        blit(&mut canvas, frame.buffer(), frame.left(), frame.top());
-        let (width, height) = canvas.dimensions();
+        let left = frame.left();
+        let top = frame.top();
+        let buf = frame.into_buffer();
+
+        let (rgba, frame_w, frame_h) = if left == 0 && top == 0 && buf.dimensions() == (width, height)
+        {
+            // GifDecoder, ApngDecoder e WebPDecoder (image 0.25) já entregam o canvas
+            // inteiro composto com o método de descarte oficial do quadro.
+            (buf.into_raw(), width, height)
+        } else {
+            used_subrect_fallback = true;
+            let surface = canvas.get_or_insert_with(|| {
+                image::RgbaImage::from_pixel(width, height, image::Rgba([0, 0, 0, 0]))
+            });
+            blit(surface, &buf, left, top);
+            let (cw, ch) = surface.dimensions();
+            (surface.as_raw().clone(), cw, ch)
+        };
+
         frames.push(Frame {
-            rgba: canvas.as_raw().clone(),
-            width,
-            height,
+            rgba,
+            width: frame_w,
+            height: frame_h,
             delay_ms: delay,
         });
-        let bytes = frames.len() as u64 * width as u64 * height as u64 * 4;
+        let bytes = frames.len() as u64 * frame_w as u64 * frame_h as u64 * 4;
         if bytes > MAX_ALLOC {
             notes.push("animação interrompida pelo limite de memória".to_owned());
             break;
@@ -212,9 +245,10 @@ where
     if frames.is_empty() {
         return Err("animação sem quadros".to_owned());
     }
-    if frames.len() > 1 {
+    if frames.len() > 1 && used_subrect_fallback {
         notes.push(
-            "descarte de quadro é aproximado: cada quadro é desenhado sobre o anterior".to_owned(),
+            "descarte de quadro é aproximado: sub-retângulos desenhados sobre o quadro anterior"
+                .to_owned(),
         );
     }
     Ok(Master::Frames(crate::model::Built {

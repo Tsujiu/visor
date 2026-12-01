@@ -917,3 +917,85 @@ fn newly_added_formats_test() {
 
     let _ = fs::remove_dir_all(dir);
 }
+
+#[test]
+fn transparent_gif_disposal_clears_previous_frame_pixels() {
+    let dir = temp_dir("gif-disposal");
+    let gif_path = dir.join("dispose_bg.gif");
+
+    let mut frame1 = RgbaImage::from_pixel(4, 4, Rgba([0, 0, 0, 0]));
+    frame1.put_pixel(1, 1, Rgba([255, 0, 0, 255]));
+
+    let mut frame2 = RgbaImage::from_pixel(4, 4, Rgba([0, 0, 0, 0]));
+    frame2.put_pixel(2, 2, Rgba([0, 255, 0, 255]));
+
+    {
+        let file = fs::File::create(&gif_path).unwrap();
+        let mut encoder = image::codecs::gif::GifEncoder::new(file);
+        encoder
+            .set_repeat(image::codecs::gif::Repeat::Infinite)
+            .unwrap();
+        encoder
+            .encode_frame(image::Frame::from_parts(
+                frame1,
+                0,
+                0,
+                Delay::from_numer_denom_ms(100, 1),
+            ))
+            .unwrap();
+        encoder
+            .encode_frame(image::Frame::from_parts(
+                frame2,
+                0,
+                0,
+                Delay::from_numer_denom_ms(100, 1),
+            ))
+            .unwrap();
+    }
+
+    let decoded = open_image(&gif_path).unwrap();
+    assert_eq!(decoded.frames.len(), 2);
+    assert_eq!(decoded.frames[0].pixel(1, 1), Some([255, 0, 0, 255]));
+    assert_eq!(
+        decoded.frames[1].pixel(1, 1).map(|p| p[3]),
+        Some(0),
+        "pixel transparente do quadro 2 não deve herdar fantasma do quadro 1"
+    );
+    assert_eq!(decoded.frames[1].pixel(2, 2), Some([0, 255, 0, 255]));
+
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn heif_and_avif_sniffing_and_memory_helpers_work() {
+    let heic_head = b"\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1heic";
+    let mif1_head = b"\x00\x00\x00\x18ftypmif1\x00\x00\x00\x00heic";
+    let avif_head = b"\x00\x00\x00\x18ftypavif\x00\x00\x00\x00avifmif1";
+
+    assert_eq!(
+        crate::sniff::sniff(heic_head, heic_head, Some("heic")),
+        crate::sniff::Kind::Heif
+    );
+    assert_eq!(
+        crate::sniff::sniff(mif1_head, mif1_head, Some("heif")),
+        crate::sniff::Kind::Heif
+    );
+    assert_eq!(
+        crate::sniff::sniff(avif_head, avif_head, Some("avif")),
+        crate::sniff::Kind::Avif
+    );
+
+    let mut png_bytes = Vec::new();
+    let img = DynamicImage::ImageRgba8(RgbaImage::from_pixel(3, 2, Rgba([12, 34, 56, 200])));
+    img.write_to(&mut Cursor::new(&mut png_bytes), ImageFormat::Png)
+        .unwrap();
+    let decoded = crate::open_png_bytes(&png_bytes).unwrap();
+    assert_eq!((decoded.info.original_w, decoded.info.original_h), (3, 2));
+    assert!(decoded.info.has_alpha);
+
+    let dir = temp_dir("export-decoded");
+    let out_png = dir.join("pasted.png");
+    crate::export_decoded(&decoded, &out_png, ExportKind::Png).unwrap();
+    assert_eq!(px(&out_png, 0, 0), [12, 34, 56, 200]);
+    let _ = fs::remove_dir_all(dir);
+}

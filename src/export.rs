@@ -98,6 +98,24 @@ pub fn export_image(src: &Path, dst: &Path, kind: ExportKind) -> Result<(), Stri
     }
 }
 
+pub fn export_decoded(
+    decoded: &crate::model::Decoded,
+    dst: &Path,
+    kind: ExportKind,
+) -> Result<(), String> {
+    if kind == ExportKind::Gif && decoded.frames.len() > 1 {
+        save_gif(&decoded.frames, dst)
+    } else {
+        let frame = decoded
+            .frames
+            .first()
+            .ok_or_else(|| "imagem vazia".to_owned())?;
+        let image = image::RgbaImage::from_raw(frame.width, frame.height, frame.rgba.clone())
+            .ok_or_else(|| "quadro inválido".to_owned())?;
+        save_dynamic(&DynamicImage::ImageRgba8(image), dst, kind)
+    }
+}
+
 pub fn export_many(
     files: &[PathBuf],
     dest_dir: &Path,

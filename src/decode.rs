@@ -129,6 +129,7 @@ fn decode_kind(path: &Path, head: &[u8], kind: Kind) -> Result<Master, String> {
         Kind::Avif => read_capped(path)
             .and_then(|bytes| crate::avif::decode_avif_bytes(&bytes))
             .map(Master::Frames),
+        Kind::Heif => crate::heif::decode_heif(path).map(Master::Frames),
         Kind::Wmf => read_capped(path)
             .and_then(|bytes| crate::emf::decode_wmf(&bytes))
             .map(Master::Frames),
@@ -201,6 +202,7 @@ fn decode_kind(path: &Path, head: &[u8], kind: Kind) -> Result<Master, String> {
 fn external_id(kind: Kind) -> Option<&'static str> {
     match kind {
         Kind::Unsupported(id) if matches!(id, "pdf" | "eps" | "ps" | "ai") => Some(id),
+        Kind::Heif => Some("heif"),
         _ => None,
     }
 }
@@ -343,4 +345,75 @@ pub fn browsable(path: &Path) -> bool {
     path.extension()
         .and_then(|ext| ext.to_str())
         .is_some_and(catalog::browsable_extension)
+}
+
+pub fn decoded_from_rgba(
+    rgba: Vec<u8>,
+    width: u32,
+    height: u32,
+    id: &'static str,
+    name: &str,
+    note: &str,
+) -> Result<Decoded, String> {
+    check_dims(width, height)?;
+    let expected = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|p| p.checked_mul(4))
+        .ok_or_else(|| "estouro ao validar buffer RGBA".to_owned())?;
+    if rgba.len() != expected {
+        return Err("tamanho de buffer RGBA incompatível".to_owned());
+    }
+    let notes = if note.is_empty() {
+        Vec::new()
+    } else {
+        vec![note.to_owned()]
+    };
+    let (frame, reduced) = downscale(
+        Frame {
+            rgba,
+            width,
+            height,
+            delay_ms: 0,
+        },
+        MAX_SIDE,
+    );
+    let alpha = has_alpha(&frame.rgba);
+    Ok(Decoded {
+        info: ImageInfo {
+            id,
+            name: name.to_owned(),
+            category: crate::model::Category::Raster,
+            support: Support::Full,
+            bit_depth: 8,
+            color: "RGBA".to_owned(),
+            original_w: width,
+            original_h: height,
+            display_w: frame.width,
+            display_h: frame.height,
+            reduced,
+            has_alpha: alpha,
+            frame_count: 1,
+            loop_forever: false,
+            mipmaps: 1,
+            exif: Vec::new(),
+            icc: None,
+            notes,
+        },
+        frames: vec![frame],
+    })
+}
+
+pub fn open_png_bytes(bytes: &[u8]) -> Result<Decoded, String> {
+    let image = crate::raster::read_memory_image(bytes, image::ImageFormat::Png)?;
+    let width = image.width();
+    let height = image.height();
+    let rgba = image.to_rgba8().into_raw();
+    decoded_from_rgba(
+        rgba,
+        width,
+        height,
+        "png",
+        "Área de Transferência (PNG)",
+        "Imagem colada diretamente da área de transferência",
+    )
 }

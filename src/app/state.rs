@@ -330,6 +330,8 @@ pub struct VisorApp {
     pub notice_tx: Sender<String>,
     pub notice_rx: Receiver<String>,
     pub notice: Option<String>,
+    pub last_notice_text: Option<String>,
+    pub notice_expires_at: Option<f64>,
     pub clipboard_rx: Option<Receiver<ClipboardMsg>>,
     pub clipboard_token: u64,
     pub shell_sta: Option<Arc<crate::system::shell_sta::ShellStaExecutor>>,

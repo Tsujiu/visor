@@ -433,6 +433,13 @@ pub struct I18nStrings {
     pub support_global_btn: &'static str,
     pub support_stripe_brl_btn: &'static str,
     pub support_thank_you: &'static str,
+
+    // Clipboard Paste, Flip & Reload
+    pub paste_image: &'static str,
+    pub flip_horizontal: &'static str,
+    pub flip_vertical: &'static str,
+    pub reload_image: &'static str,
+    pub clipboard_empty_notice: &'static str,
 }
 
 // -----------------------------------------------------------------------------
@@ -732,6 +739,11 @@ pub static STRINGS_PT_BR: I18nStrings = I18nStrings {
     support_global_btn: "Apoiar via Stripe Global (USD)",
     support_stripe_brl_btn: "Ou doar via Stripe Brasil (BRL)",
     support_thank_you: "Muito obrigado por apoiar o desenvolvimento de software independente!",
+    paste_image: "Colar imagem",
+    flip_horizontal: "Espelhar horizontal",
+    flip_vertical: "Espelhar vertical",
+    reload_image: "Recarregar do disco",
+    clipboard_empty_notice: "Nenhuma imagem encontrada na área de transferência.",
 };
 
 // -----------------------------------------------------------------------------
@@ -1031,6 +1043,11 @@ pub static STRINGS_EN_US: I18nStrings = I18nStrings {
     support_global_btn: "Support via Stripe Global (USD)",
     support_stripe_brl_btn: "Or donate via Stripe Brazil (BRL)",
     support_thank_you: "Thank you so much for supporting independent software development!",
+    paste_image: "Paste image",
+    flip_horizontal: "Flip horizontal",
+    flip_vertical: "Flip vertical",
+    reload_image: "Reload from disk",
+    clipboard_empty_notice: "No image found in clipboard.",
 };
 
 // -----------------------------------------------------------------------------
@@ -1330,6 +1347,11 @@ pub static STRINGS_ES_ES: I18nStrings = I18nStrings {
     support_global_btn: "Apoyar vía Stripe Global (USD)",
     support_stripe_brl_btn: "O donar vía Stripe Brasil (BRL)",
     support_thank_you: "¡Muchas gracias por apoyar el desarrollo de software independiente!",
+    paste_image: "Pegar imagen",
+    flip_horizontal: "Voltear horizontalmente",
+    flip_vertical: "Voltear verticalmente",
+    reload_image: "Recargar desde el disco",
+    clipboard_empty_notice: "No se encontró ninguna imagen en el portapapeles.",
 };
 
 // -----------------------------------------------------------------------------
@@ -1629,6 +1651,11 @@ pub static STRINGS_ZH_CN: I18nStrings = I18nStrings {
     support_global_btn: "通过 Stripe 全球支持",
     support_stripe_brl_btn: "或通过 Stripe 巴西支持",
     support_thank_you: "非常感谢您对独立软件开发的支持！",
+    paste_image: "粘贴图像",
+    flip_horizontal: "水平翻转",
+    flip_vertical: "垂直翻转",
+    reload_image: "从磁盘重新加载",
+    clipboard_empty_notice: "剪贴板中未找到图像。",
 };
 
 // -----------------------------------------------------------------------------
@@ -1928,6 +1955,11 @@ pub static STRINGS_JA_JP: I18nStrings = I18nStrings {
     support_global_btn: "Stripe で支援 (グローバル)",
     support_stripe_brl_btn: "または Stripe ブラジルで支援",
     support_thank_you: "独立系ソフトウェアの開発を支援いただき、誠にありがとうございます！",
+    paste_image: "画像を貼り付け",
+    flip_horizontal: "左右反転",
+    flip_vertical: "上下反転",
+    reload_image: "ディスクから再読み込み",
+    clipboard_empty_notice: "クリップボードに画像が見つかりません。",
 };
 
 // -----------------------------------------------------------------------------
@@ -2227,6 +2259,11 @@ pub static STRINGS_DE_DE: I18nStrings = I18nStrings {
     support_global_btn: "Über Stripe Global spenden",
     support_stripe_brl_btn: "Oder über Stripe Brasilien spenden",
     support_thank_you: "Vielen Dank für Ihre Unterstützung unabhängiger Softwareentwicklung!",
+    paste_image: "Bild einfügen",
+    flip_horizontal: "Horizontal spiegeln",
+    flip_vertical: "Vertikal spiegeln",
+    reload_image: "Neu laden",
+    clipboard_empty_notice: "Kein Bild in der Zwischenablage gefunden.",
 };
 
 // -----------------------------------------------------------------------------
@@ -2526,6 +2563,11 @@ pub static STRINGS_FR_FR: I18nStrings = I18nStrings {
     support_global_btn: "Soutenir via Stripe Global",
     support_stripe_brl_btn: "Ou faire un don via Stripe Brésil",
     support_thank_you: "Merci infiniment de soutenir le développement de logiciels indépendants !",
+    paste_image: "Coller l'image",
+    flip_horizontal: "Retourner horizontalement",
+    flip_vertical: "Retourner verticalement",
+    reload_image: "Recharger depuis le disque",
+    clipboard_empty_notice: "Aucune image trouvée dans le presse-papiers.",
 };
 
 // -----------------------------------------------------------------------------
@@ -2825,6 +2867,11 @@ pub static STRINGS_IT_IT: I18nStrings = I18nStrings {
     support_global_btn: "Supporta tramite Stripe Global",
     support_stripe_brl_btn: "Oppure dona tramite Stripe Brasile",
     support_thank_you: "Grazie mille per sostenere lo sviluppo di software indipendente!",
+    paste_image: "Incolla immagine",
+    flip_horizontal: "Capovolgi orizzontalmente",
+    flip_vertical: "Capovolgi verticalmente",
+    reload_image: "Ricarica dal disco",
+    clipboard_empty_notice: "Nessuna immagine trovata negli appunti.",
 };
 
 // -----------------------------------------------------------------------------
@@ -3124,6 +3171,11 @@ pub static STRINGS_RU_RU: I18nStrings = I18nStrings {
     support_global_btn: "Поддержать через Stripe Global",
     support_stripe_brl_btn: "Или через Stripe Бразилия",
     support_thank_you: "Большое спасибо за поддержку независимой разработки!",
+    paste_image: "Вставить изображение",
+    flip_horizontal: "Отразить по горизонтали",
+    flip_vertical: "Отразить по вертикали",
+    reload_image: "Обновить с диска",
+    clipboard_empty_notice: "В буфере обмена не найдено изображение.",
 };
 
 /// Trait de extensão para fornecer rótulos localizados para `visor::Category`.

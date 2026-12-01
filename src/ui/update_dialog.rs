@@ -63,7 +63,7 @@ pub fn render_update_dialog(app: &mut VisorApp, ctx: &Context) {
             }
         });
 
-    if modal_response.should_close() {
+    if modal_response.should_close() || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
         app.updater.show_update_window = false;
     }
 }

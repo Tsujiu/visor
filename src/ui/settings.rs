@@ -22,7 +22,7 @@ pub fn render_settings_window(app: &mut VisorApp, ctx: &Context) {
     let mut open = app.show_settings;
     let palette = ThemePalette::dark();
     let mut changed = false;
-    let mut should_close = false;
+    let mut should_close = ctx.input(|i| i.key_pressed(egui::Key::Escape));
 
     egui::Window::new(tr.settings_title)
         .open(&mut open)
